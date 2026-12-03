@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { COMPANY } from '../../data/site';
+import { formatRussianPhone } from '../../lib/phone';
 import { Check, CloseIcon, PhoneIcon } from '../icons';
 import type { CallModalOptions } from './CallModalProvider';
 import styles from './CallModal.module.css';
@@ -196,7 +197,7 @@ export function CallModal({ isOpen, options, onClose }: CallModalProps): JSX.Ele
                   className={styles.input}
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(formatRussianPhone(e.target.value))}
                   placeholder="+7 (___) ___-__-__"
                   autoComplete="tel"
                   inputMode="tel"

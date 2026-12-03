@@ -11,6 +11,16 @@ const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
 
+const PHONE_FORMAT_CHARACTERS = ['+', '-', '(', ')', '.', ':', '/', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2212'];
+
+function phoneDigitsExpression(column) {
+    const formatted = PHONE_FORMAT_CHARACTERS.reduce(
+        (expression, character) => `REPLACE(${expression}, '${character}', '')`,
+        `COALESCE(${column}, '')`,
+    );
+    return `REPLACE(REPLACE(REPLACE(REPLACE(${formatted}, ' ', ''), CHAR(9), ''), CHAR(10), ''), CHAR(160), '')`;
+}
+
 class BalconyDatabase {
     constructor(dbPath) {
         this.dbPath = dbPath || './database/balcony.db';
@@ -56,6 +66,8 @@ class BalconyDatabase {
             CREATE TABLE IF NOT EXISTS orders (
                 id TEXT PRIMARY KEY,
                 orderId TEXT UNIQUE NOT NULL,
+                orderNumber INTEGER,
+                visitorId TEXT,
                 clientName TEXT NOT NULL,
                 clientPhone TEXT NOT NULL,
                 clientEmail TEXT,
@@ -97,12 +109,18 @@ class BalconyDatabase {
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS call_requests (
                 id TEXT PRIMARY KEY,
+                callNumber INTEGER,
+                visitorId TEXT,
                 name TEXT NOT NULL,
                 phone TEXT NOT NULL,
                 status TEXT DEFAULT 'pending',
                 createdAt TEXT NOT NULL,
                 processedAt TEXT
-            )
+            );
+            CREATE TABLE IF NOT EXISTS visitor_clients (
+                visitorId TEXT PRIMARY KEY,
+                clientNumber INTEGER UNIQUE NOT NULL
+            );
         `);
 
         this.db.exec(`
@@ -113,6 +131,7 @@ class BalconyDatabase {
                 visitorPhone TEXT,
                 page TEXT,
                 status TEXT DEFAULT 'new',
+                lastAdminReadAt TEXT,
                 createdAt TEXT NOT NULL,
                 updatedAt TEXT NOT NULL
             );
@@ -135,6 +154,38 @@ class BalconyDatabase {
         if (!hasChatVisitorId) {
             this.db.exec('ALTER TABLE chat_sessions ADD COLUMN visitorId TEXT');
         }
+        const hasChatReadAt = this.db
+            .prepare("SELECT 1 FROM pragma_table_info('chat_sessions') WHERE name = 'lastAdminReadAt'")
+            .get();
+        if (!hasChatReadAt) {
+            this.db.exec('ALTER TABLE chat_sessions ADD COLUMN lastAdminReadAt TEXT');
+            this.db.exec(`
+                UPDATE chat_sessions
+                SET lastAdminReadAt = (
+                    SELECT MAX(createdAt) FROM chat_messages
+                    WHERE chat_messages.sessionId = chat_sessions.id AND role = 'user'
+                )
+            `);
+        }
+        const hasChatNumber = this.db
+            .prepare("SELECT 1 FROM pragma_table_info('chat_sessions') WHERE name = 'chatNumber'")
+            .get();
+        if (!hasChatNumber) {
+            this.db.exec('ALTER TABLE chat_sessions ADD COLUMN chatNumber INTEGER');
+        }
+        const nextChatNumber = this.db
+            .prepare('SELECT COALESCE(MAX(chatNumber), 0) + 1 AS nextNumber FROM chat_sessions')
+            .get().nextNumber;
+        const assignChatNumber = this.db.prepare('UPDATE chat_sessions SET chatNumber = ? WHERE id = ?');
+        const unnumberedChats = this.db.prepare(`
+            SELECT id FROM chat_sessions
+            WHERE chatNumber IS NULL
+            ORDER BY createdAt ASC, rowid ASC
+        `).all();
+        for (const [index, chat] of unnumberedChats.entries()) {
+            assignChatNumber.run(nextChatNumber + index, chat.id);
+        }
+        this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_sessions_chat_number ON chat_sessions(chatNumber)');
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_chat_sessions_visitor ON chat_sessions(visitorId)');
         const hasChatAttachments = this.db
             .prepare("SELECT 1 FROM pragma_table_info('chat_messages') WHERE name = 'attachments'")
@@ -142,6 +193,25 @@ class BalconyDatabase {
         if (!hasChatAttachments) {
             this.db.exec('ALTER TABLE chat_messages ADD COLUMN attachments TEXT');
         }
+        const hasColumn = (table, column) => this.db
+            .prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`)
+            .get(column);
+        if (!hasColumn('orders', 'orderNumber')) {
+            this.db.exec('ALTER TABLE orders ADD COLUMN orderNumber INTEGER');
+        }
+        if (!hasColumn('orders', 'visitorId')) {
+            this.db.exec('ALTER TABLE orders ADD COLUMN visitorId TEXT');
+        }
+        if (!hasColumn('call_requests', 'callNumber')) {
+            this.db.exec('ALTER TABLE call_requests ADD COLUMN callNumber INTEGER');
+        }
+        if (!hasColumn('call_requests', 'visitorId')) {
+            this.db.exec('ALTER TABLE call_requests ADD COLUMN visitorId TEXT');
+        }
+        if (!hasColumn('call_requests', 'processedAt')) {
+            this.db.exec('ALTER TABLE call_requests ADD COLUMN processedAt TEXT');
+        }
+        this._migrateClientAndRecordNumbers();
 
         // Admin-editable price list (so prices can change without a code deploy).
         // scope: 'material' | 'profile' | 'base' | 'option'; ref_key identifies the
@@ -211,12 +281,80 @@ class BalconyDatabase {
             CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
             CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(createdAt);
             CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(clientPhone);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_number ON orders(orderNumber);
+            CREATE INDEX IF NOT EXISTS idx_orders_visitor ON orders(visitorId);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_call_requests_number ON call_requests(callNumber);
+            CREATE INDEX IF NOT EXISTS idx_call_requests_visitor ON call_requests(visitorId);
             CREATE INDEX IF NOT EXISTS idx_materials_category ON materials(category);
             CREATE INDEX IF NOT EXISTS idx_pricing_rules_scope_ref ON pricing_rules(scope, ref_key);
             CREATE INDEX IF NOT EXISTS idx_compatibility_rules_model ON compatibility_rules(balcony_model_id);
             CREATE INDEX IF NOT EXISTS idx_projects_access_token ON projects(access_token);
             CREATE INDEX IF NOT EXISTS idx_projects_edit_token ON projects(edit_token);
         `);
+    }
+
+    _migrateClientAndRecordNumbers() {
+        const visitorByPhone = new Map();
+        const chatRows = this.db.prepare(`
+            SELECT visitorId, visitorPhone FROM chat_sessions
+            WHERE visitorId IS NOT NULL AND visitorId != '' AND visitorPhone IS NOT NULL
+        `).all();
+        for (const chat of chatRows) {
+            const phone = String(chat.visitorPhone).replace(/\D/g, '');
+            if (!phone) continue;
+            if (!visitorByPhone.has(phone)) visitorByPhone.set(phone, new Set());
+            visitorByPhone.get(phone).add(chat.visitorId);
+        }
+
+        const associateByPhone = (table, phoneColumn) => {
+            const rows = this.db.prepare(`
+                SELECT rowid, ${phoneColumn} AS phone FROM ${table}
+                WHERE visitorId IS NULL AND ${phoneColumn} IS NOT NULL
+            `).all();
+            const update = this.db.prepare(`UPDATE ${table} SET visitorId = ? WHERE rowid = ?`);
+            for (const row of rows) {
+                const matches = visitorByPhone.get(String(row.phone).replace(/\D/g, ''));
+                if (matches?.size === 1) update.run([...matches][0], row.rowid);
+            }
+        };
+        associateByPhone('orders', 'clientPhone');
+        associateByPhone('call_requests', 'phone');
+
+        this.db.transaction(() => {
+            const assignMissingNumbers = (table, numberColumn) => {
+                const nextNumber = this.db
+                    .prepare(`SELECT COALESCE(MAX(${numberColumn}), 0) + 1 AS nextNumber FROM ${table}`)
+                    .get().nextNumber;
+                const rows = this.db.prepare(`
+                    SELECT rowid FROM ${table}
+                    WHERE ${numberColumn} IS NULL
+                    ORDER BY createdAt ASC, rowid ASC
+                `).all();
+                const update = this.db.prepare(`UPDATE ${table} SET ${numberColumn} = ? WHERE rowid = ?`);
+                rows.forEach((row, index) => update.run(nextNumber + index, row.rowid));
+            };
+            assignMissingNumbers('orders', 'orderNumber');
+            assignMissingNumbers('call_requests', 'callNumber');
+
+            const visitors = this.db.prepare(`
+                SELECT visitorId, MIN(createdAt) AS firstSeen FROM (
+                    SELECT visitorId, createdAt FROM chat_sessions WHERE visitorId IS NOT NULL AND visitorId != ''
+                    UNION ALL
+                    SELECT visitorId, createdAt FROM orders WHERE visitorId IS NOT NULL AND visitorId != ''
+                    UNION ALL
+                    SELECT visitorId, createdAt FROM call_requests WHERE visitorId IS NOT NULL AND visitorId != ''
+                )
+                GROUP BY visitorId
+                ORDER BY firstSeen ASC, visitorId ASC
+            `).all();
+            const insertVisitor = this.db.prepare(`
+                INSERT OR IGNORE INTO visitor_clients (visitorId, clientNumber) VALUES (?, ?)
+            `);
+            const nextClientNumber = this.db
+                .prepare('SELECT COALESCE(MAX(clientNumber), 0) + 1 AS nextNumber FROM visitor_clients')
+                .get().nextNumber;
+            visitors.forEach((visitor, index) => insertVisitor.run(visitor.visitorId, nextClientNumber + index));
+        })();
     }
 
     /**
@@ -326,18 +464,24 @@ class BalconyDatabase {
      */
     saveOrder(order) {
         try {
-            const insert = this.db.prepare(`
-                INSERT INTO orders (
-                    id, orderId, clientName, clientPhone, clientEmail, clientAddress,
+            this.db.transaction(() => {
+                order.orderNumber = this.db
+                    .prepare('SELECT COALESCE(MAX(orderNumber), 0) + 1 AS nextNumber FROM orders')
+                    .get().nextNumber;
+                order.orderId = `ORD-${String(order.orderNumber).padStart(6, '0')}`;
+                if (order.visitorId) this.getClientNumber(order.visitorId);
+                this.db.prepare(`
+                    INSERT INTO orders (
+                    id, orderId, orderNumber, visitorId, clientName, clientPhone, clientEmail, clientAddress,
                     comment, balconyType, balconySize, balconyShape, materials,
                     materialsPrice, workPrice, totalPrice, screenshot, metadata,
                     status, createdAt, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `);
-
-            insert.run(
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `).run(
                 order.id,
                 order.orderId,
+                order.orderNumber,
+                order.visitorId || null,
                 order.clientName,
                 order.clientPhone,
                 order.clientEmail,
@@ -356,6 +500,7 @@ class BalconyDatabase {
                 order.createdAt,
                 order.updatedAt
             );
+            })();
 
             return order;
 
@@ -372,7 +517,11 @@ class BalconyDatabase {
      */
     getOrderById(id) {
         try {
-            const order = this.db.prepare('SELECT * FROM orders WHERE id = ? OR orderId = ?').get(id, id);
+            const order = this.db.prepare(`
+                SELECT orders.*, visitor_clients.clientNumber
+                FROM orders LEFT JOIN visitor_clients ON visitor_clients.visitorId = orders.visitorId
+                WHERE orders.id = ? OR orders.orderId = ?
+            `).get(id, id);
             
             if (order) {
                 order.materials = JSON.parse(order.materials);
@@ -394,36 +543,54 @@ class BalconyDatabase {
      */
     getOrders(options = {}) {
         try {
-            const { page = 1, limit = 20, status = null } = options;
+            const { page = 1, limit = 20, status = null, search = '', clientNumber = null, dateFrom = null, dateTo = null } = options;
             const offset = (page - 1) * limit;
-
-            let query = 'SELECT * FROM orders';
-            let countQuery = 'SELECT COUNT(*) as total FROM orders';
-
-            if (status) {
-                query += ' WHERE status = ?';
-                countQuery += ' WHERE status = ?';
-                query += ' ORDER BY createdAt DESC LIMIT ? OFFSET ?';
-                
-                const total = this.db.prepare(countQuery).get(status);
-                const orders = this.db.prepare(query).all(status, limit, offset);
-
-                return {
-                    data: orders.map(o => this._parseOrder(o)),
-                    total: total.total,
-                    page,
-                    limit
-                };
+            const conditions = [];
+            const params = [];
+            if (status) { conditions.push('orders.status = ?'); params.push(status); }
+            if (clientNumber) {
+                conditions.push('EXISTS (SELECT 1 FROM visitor_clients WHERE visitor_clients.visitorId = orders.visitorId AND visitor_clients.clientNumber = ?)');
+                params.push(clientNumber);
             }
-
-            query += ' ORDER BY createdAt DESC LIMIT ? OFFSET ?';
-            
-            const total = this.db.prepare(countQuery).get();
-            const orders = this.db.prepare(query).all(limit, offset);
+            if (dateFrom) { conditions.push('date(orders.createdAt) >= date(?)'); params.push(dateFrom); }
+            if (dateTo) { conditions.push('date(orders.createdAt) <= date(?)'); params.push(dateTo); }
+            if (search) {
+                const columns = ['orders.orderId', 'orders.orderNumber', 'orders.id', 'orders.visitorId',
+                    'orders.clientName', 'orders.clientPhone', 'orders.clientEmail', 'orders.clientAddress',
+                    'orders.comment', 'orders.balconyType', 'orders.balconySize', 'orders.balconyShape',
+                    'orders.materials', 'orders.materialsPrice', 'orders.workPrice', 'orders.totalPrice',
+                    'orders.status', 'orders.createdAt', 'orders.updatedAt', 'orders.metadata'];
+                const searchConditions = columns.map((column) => `CAST(COALESCE(${column}, '') AS TEXT) LIKE ?`);
+                const searchParams = columns.map(() => `%${search}%`);
+                const numberSearch = search.replace(/^№\s*/, '');
+                const normalizedNumberSearch = /^\d+$/.test(numberSearch)
+                    ? numberSearch.replace(/^0+(?=\d)/, '')
+                    : numberSearch;
+                searchConditions.push(`CAST(COALESCE(orders.orderNumber, '') AS TEXT) LIKE ?`);
+                searchParams.push(`%${normalizedNumberSearch}%`);
+                searchConditions.push(`EXISTS (SELECT 1 FROM visitor_clients WHERE visitor_clients.visitorId = orders.visitorId AND CAST(visitor_clients.clientNumber AS TEXT) LIKE ?)`);
+                searchParams.push(`%${normalizedNumberSearch}%`);
+                const phoneDigits = search.replace(/\D/g, '');
+                if (phoneDigits.length >= 5) {
+                    searchConditions.push(`REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(orders.clientPhone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE ?`);
+                    searchParams.push(`%${phoneDigits}%`);
+                }
+                conditions.push(`(${searchConditions.join(' OR ')})`);
+                params.push(...searchParams);
+            }
+            const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+            const total = this.db.prepare(`SELECT COUNT(*) AS total FROM orders ${where}`).get(...params).total;
+            const orders = this.db.prepare(`
+                SELECT orders.*, visitor_clients.clientNumber
+                FROM orders LEFT JOIN visitor_clients ON visitor_clients.visitorId = orders.visitorId
+                ${where}
+                ORDER BY orders.createdAt DESC, orders.orderNumber DESC
+                LIMIT ? OFFSET ?
+            `).all(...params, limit, offset);
 
             return {
                 data: orders.map(o => this._parseOrder(o)),
-                total: total.total,
+                total,
                 page,
                 limit
             };
@@ -431,6 +598,16 @@ class BalconyDatabase {
         } catch (error) {
             logger.error('Get orders error', error);
             return { data: [], total: 0, page: 1, limit: 20 };
+        }
+    }
+
+    getOrdersByVisitor(visitorId) {
+        try {
+            return this.db.prepare('SELECT * FROM orders WHERE visitorId = ? ORDER BY createdAt DESC')
+                .all(visitorId).map((order) => this._parseOrder(order));
+        } catch (error) {
+            logger.error('Get orders by visitor error', error);
+            return [];
         }
     }
 
@@ -814,18 +991,18 @@ class BalconyDatabase {
      */
     saveCallRequest(request) {
         try {
-            const insert = this.db.prepare(`
-                INSERT INTO call_requests (id, name, phone, status, createdAt)
-                VALUES (?, ?, ?, ?, ?)
-            `);
-
-            insert.run(
-                `call_${Date.now()}`,
-                request.name,
-                request.phone,
-                request.status,
-                request.createdAt
-            );
+            this.db.transaction(() => {
+                request.id = request.id || `call_${require('crypto').randomUUID()}`;
+                request.callNumber = this.db
+                    .prepare('SELECT COALESCE(MAX(callNumber), 0) + 1 AS nextNumber FROM call_requests')
+                    .get().nextNumber;
+                if (request.visitorId) this.getClientNumber(request.visitorId);
+                this.db.prepare(`
+                    INSERT INTO call_requests (id, callNumber, visitorId, name, phone, status, createdAt, processedAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                `).run(request.id, request.callNumber, request.visitorId || null, request.name, request.phone,
+                    request.status, request.createdAt, request.processedAt || null);
+            })();
 
             return request;
 
@@ -835,21 +1012,78 @@ class BalconyDatabase {
         }
     }
 
-    getCallRequests({ page = 1, limit = 20, status = null } = {}) {
+    getCallRequests({ page = 1, limit = 20, status = null, search = '', clientNumber = null, dateFrom = null, dateTo = null } = {}) {
         try {
             const offset = (page - 1) * limit;
-            const base = status
-                ? 'FROM call_requests WHERE status = ?'
-                : 'FROM call_requests';
-            const where = status ? [status] : [];
-            const total = this.db.prepare(`SELECT COUNT(*) as total ${base}`).get(...where).total;
-            const rows = status
-                ? this.db.prepare(`SELECT * ${base} ORDER BY createdAt DESC LIMIT ? OFFSET ?`).all(...where, limit, offset)
-                : this.db.prepare(`SELECT * ${base} ORDER BY createdAt DESC LIMIT ? OFFSET ?`).all(limit, offset);
+            const conditions = [];
+            const params = [];
+            if (status) { conditions.push('call_requests.status = ?'); params.push(status); }
+            if (clientNumber) {
+                conditions.push('EXISTS (SELECT 1 FROM visitor_clients WHERE visitor_clients.visitorId = call_requests.visitorId AND visitor_clients.clientNumber = ?)');
+                params.push(clientNumber);
+            }
+            if (dateFrom) { conditions.push('date(call_requests.createdAt) >= date(?)'); params.push(dateFrom); }
+            if (dateTo) { conditions.push('date(call_requests.createdAt) <= date(?)'); params.push(dateTo); }
+            if (search) {
+                const columns = ['call_requests.id', 'call_requests.callNumber',
+                    "printf('CALL-%06d', call_requests.callNumber)", 'call_requests.visitorId',
+                    'call_requests.name', 'call_requests.phone', 'call_requests.status',
+                    'call_requests.createdAt', 'call_requests.processedAt'];
+                const searchConditions = columns.map((column) => `CAST(COALESCE(${column}, '') AS TEXT) LIKE ?`);
+                const searchParams = columns.map(() => `%${search}%`);
+                const clientNumberSearch = search.replace(/^№\s*/, '');
+                searchConditions.push(`EXISTS (SELECT 1 FROM visitor_clients WHERE visitor_clients.visitorId = call_requests.visitorId AND CAST(visitor_clients.clientNumber AS TEXT) LIKE ?)`);
+                searchParams.push(`%${clientNumberSearch}%`);
+                const phoneDigits = search.replace(/\D/g, '');
+                if (phoneDigits.length >= 5) {
+                    searchConditions.push(`REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(call_requests.phone, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE ?`);
+                    searchParams.push(`%${phoneDigits}%`);
+                }
+                conditions.push(`(${searchConditions.join(' OR ')})`);
+                params.push(...searchParams);
+            }
+            const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+            const total = this.db.prepare(`SELECT COUNT(*) AS total FROM call_requests ${where}`).get(...params).total;
+            const rows = this.db.prepare(`
+                SELECT call_requests.*, visitor_clients.clientNumber
+                FROM call_requests LEFT JOIN visitor_clients ON visitor_clients.visitorId = call_requests.visitorId
+                ${where}
+                ORDER BY call_requests.createdAt DESC, call_requests.callNumber DESC
+                LIMIT ? OFFSET ?
+            `).all(...params, limit, offset);
             return { data: rows, page, limit, total };
         } catch (error) {
             logger.error('Get call requests error', error);
             return { data: [], page, limit, total: 0 };
+        }
+    }
+
+    getCallRequestsByVisitor(visitorId) {
+        try {
+            return this.db.prepare('SELECT * FROM call_requests WHERE visitorId = ? ORDER BY createdAt DESC').all(visitorId);
+        } catch (error) {
+            logger.error('Get call requests by visitor error', error);
+            return [];
+        }
+    }
+
+    getClientNumber(visitorId) {
+        if (!visitorId) return null;
+        try {
+            return this.db.transaction(() => {
+                const existing = this.db.prepare('SELECT clientNumber FROM visitor_clients WHERE visitorId = ?')
+                    .get(visitorId);
+                if (existing) return existing.clientNumber;
+                const clientNumber = this.db
+                    .prepare('SELECT COALESCE(MAX(clientNumber), 0) + 1 AS nextNumber FROM visitor_clients')
+                    .get().nextNumber;
+                this.db.prepare('INSERT INTO visitor_clients (visitorId, clientNumber) VALUES (?, ?)')
+                    .run(visitorId, clientNumber);
+                return clientNumber;
+            })();
+        } catch (error) {
+            logger.error('Get client number error', error);
+            return null;
         }
     }
 
@@ -870,10 +1104,25 @@ class BalconyDatabase {
 
     createChatSession(session) {
         try {
-            this.db.prepare(`
-                INSERT INTO chat_sessions (id, visitorId, visitorName, visitorPhone, page, status, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, 'new', ?, ?)
-            `).run(session.id, session.visitorId, session.visitorName, session.visitorPhone, session.page, session.createdAt, session.updatedAt);
+            session.chatNumber = this.db.transaction(() => {
+                const nextNumber = this.db
+                    .prepare('SELECT COALESCE(MAX(chatNumber), 0) + 1 AS nextNumber FROM chat_sessions')
+                    .get().nextNumber;
+                this.db.prepare(`
+                    INSERT INTO chat_sessions (id, visitorId, visitorName, visitorPhone, page, status, createdAt, updatedAt, chatNumber)
+                    VALUES (?, ?, ?, ?, ?, 'new', ?, ?, ?)
+                `).run(
+                    session.id,
+                    session.visitorId,
+                    session.visitorName,
+                    session.visitorPhone,
+                    session.page,
+                    session.createdAt,
+                    session.updatedAt,
+                    nextNumber
+                );
+                return nextNumber;
+            })();
             return session;
         } catch (error) {
             logger.error('Create chat session error', error);
@@ -883,10 +1132,10 @@ class BalconyDatabase {
 
     getChatSessionByVisitor(visitorId) {
         try {
-            const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+            const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
             return this.db.prepare(`
                 SELECT * FROM chat_sessions
-                WHERE visitorId = ? AND status != 'closed' AND updatedAt >= ?
+                WHERE visitorId = ? AND updatedAt >= ?
                 ORDER BY updatedAt DESC
                 LIMIT 1
             `).get(visitorId, cutoff) || null;
@@ -937,6 +1186,24 @@ class BalconyDatabase {
         }
     }
 
+    findChatAttachmentName(url) {
+        try {
+            const rows = this.db.prepare(`
+                SELECT attachments FROM chat_messages
+                WHERE attachments IS NOT NULL
+            `).all();
+            for (const row of rows) {
+                let attachments = [];
+                try { attachments = JSON.parse(row.attachments || '[]'); } catch {}
+                const found = attachments.find((attachment) => attachment?.url === url);
+                if (found?.name) return String(found.name);
+            }
+        } catch (error) {
+            logger.error('Find chat attachment name error', error);
+        }
+        return null;
+    }
+
     getChatMessages(sessionId) {
         try {
             return this.db.prepare(`
@@ -951,6 +1218,17 @@ class BalconyDatabase {
                 } catch {
                     attachments = [];
                 }
+                attachments = attachments.map((attachment) => {
+                    const name = String(attachment?.name || '');
+                    let repaired = name;
+                    if (/[ÐÑÃÂ]/.test(name)) {
+                        try {
+                            const candidate = Buffer.from(name, 'latin1').toString('utf8');
+                            if (candidate && !candidate.includes('\uFFFD')) repaired = candidate;
+                        } catch {}
+                    }
+                    return { ...attachment, name: repaired };
+                });
                 return { ...message, attachments };
             });
         } catch (error) {
@@ -959,15 +1237,152 @@ class BalconyDatabase {
         }
     }
 
-    getChatSessions({ page = 1, limit = 20, status = null } = {}) {
+    getChatSessions({ page = 1, limit = 20, status = null, search = '', clientNumber = null, dateFrom = null, dateTo = null } = {}) {
         try {
             const offset = (page - 1) * limit;
-            const base = status ? 'FROM chat_sessions WHERE status = ?' : 'FROM chat_sessions';
-            const where = status ? [status] : [];
-            const total = this.db.prepare(`SELECT COUNT(*) as total ${base}`).get(...where).total;
-            const sessions = status
-                ? this.db.prepare(`SELECT * ${base} ORDER BY updatedAt DESC LIMIT ? OFFSET ?`).all(...where, limit, offset)
-                : this.db.prepare(`SELECT * ${base} ORDER BY updatedAt DESC LIMIT ? OFFSET ?`).all(limit, offset);
+            const conditions = [];
+            const params = [];
+            if (status) { conditions.push('chat_sessions.status = ?'); params.push(status); }
+            if (clientNumber) {
+                conditions.push('visitor_clients.clientNumber = ?');
+                params.push(clientNumber);
+            }
+            if (dateFrom) { conditions.push('date(chat_sessions.createdAt) >= date(?)'); params.push(dateFrom); }
+            if (dateTo) { conditions.push('date(chat_sessions.createdAt) <= date(?)'); params.push(dateTo); }
+            const normalizedSearch = String(search || '').trim();
+            if (normalizedSearch) {
+                const orderMatch = normalizedSearch.match(/^ORD-0*(\d+)$/i);
+                const callMatch = normalizedSearch.match(/^CALL-0*(\d+)$/i);
+                const numberMatch = normalizedSearch.match(/^(?:№\s*)?(\d+)$/);
+                const normalizeNumber = (digits) => digits.replace(/^0+(?=\d)/, '');
+                const orderNumber = orderMatch ? normalizeNumber(orderMatch[1]) : null;
+                const callNumber = callMatch ? normalizeNumber(callMatch[1]) : null;
+                const recordNumber = numberMatch ? normalizeNumber(numberMatch[1]) : null;
+                const phoneLikeSearch = [...normalizedSearch].every((character) =>
+                    /\d/.test(character) || /\s/.test(character) || PHONE_FORMAT_CHARACTERS.includes(character) || character === '/',
+                );
+                const phoneDigits = phoneLikeSearch ? normalizedSearch.replace(/\D/g, '') : '';
+                const phoneSearchEnabled = phoneDigits.length >= 5
+                    && !(recordNumber !== null && /^0+\d/.test(numberMatch[1]));
+                const searchConditions = [];
+
+                if (orderNumber !== null) {
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM orders
+                        WHERE orders.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(orders.orderNumber, '') AS TEXT) = ?
+                            OR UPPER(COALESCE(orders.orderId, '')) = ?
+                        )
+                    )`);
+                    params.push(orderNumber, `ORD-${orderNumber.padStart(6, '0')}`);
+                } else if (callNumber !== null) {
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM call_requests
+                        WHERE call_requests.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(call_requests.callNumber, '') AS TEXT) = ?
+                            OR printf('CALL-%06d', call_requests.callNumber) = ?
+                        )
+                    )`);
+                    params.push(callNumber, `CALL-${callNumber.padStart(6, '0')}`);
+                } else if (recordNumber !== null) {
+                    searchConditions.push(`CAST(COALESCE(chat_sessions.chatNumber, '') AS TEXT) = ?`);
+                    params.push(recordNumber);
+                    searchConditions.push(`CAST(COALESCE(visitor_clients.clientNumber, '') AS TEXT) = ?`);
+                    params.push(recordNumber);
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM orders
+                        WHERE orders.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(orders.orderNumber, '') AS TEXT) = ?
+                            OR UPPER(COALESCE(orders.orderId, '')) = ?
+                        )
+                    )`);
+                    params.push(recordNumber, `ORD-${recordNumber.padStart(6, '0')}`);
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM call_requests
+                        WHERE call_requests.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(call_requests.callNumber, '') AS TEXT) = ?
+                            OR printf('CALL-%06d', call_requests.callNumber) = ?
+                        )
+                    )`);
+                    params.push(recordNumber, `CALL-${recordNumber.padStart(6, '0')}`);
+                } else if (!phoneSearchEnabled) {
+                    const columns = ['chat_sessions.id', 'chat_sessions.chatNumber', 'visitor_clients.clientNumber',
+                        'chat_sessions.visitorName', 'chat_sessions.visitorPhone', 'chat_sessions.page',
+                        'chat_sessions.status', 'chat_sessions.createdAt', 'chat_sessions.updatedAt'];
+                    searchConditions.push(...columns.map((column) => `CAST(COALESCE(${column}, '') AS TEXT) LIKE ?`));
+                    params.push(...columns.map(() => `%${normalizedSearch}%`));
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM orders
+                        WHERE orders.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(orders.orderNumber, '') AS TEXT) LIKE ?
+                            OR COALESCE(orders.orderId, '') LIKE ?
+                            OR COALESCE(orders.clientName, '') LIKE ?
+                            OR COALESCE(orders.clientPhone, '') LIKE ?
+                            OR COALESCE(orders.clientEmail, '') LIKE ?
+                            OR COALESCE(orders.clientAddress, '') LIKE ?
+                        )
+                    )`);
+                    params.push(...Array(6).fill(`%${normalizedSearch}%`));
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM call_requests
+                        WHERE call_requests.visitorId = chat_sessions.visitorId
+                        AND (
+                            CAST(COALESCE(call_requests.callNumber, '') AS TEXT) LIKE ?
+                            OR printf('CALL-%06d', call_requests.callNumber) LIKE ?
+                            OR COALESCE(call_requests.name, '') LIKE ?
+                            OR COALESCE(call_requests.phone, '') LIKE ?
+                        )
+                    )`);
+                    params.push(...Array(4).fill(`%${normalizedSearch}%`));
+                    searchConditions.push(`EXISTS (
+                        SELECT 1 FROM chat_messages
+                        WHERE chat_messages.sessionId = chat_sessions.id
+                        AND (chat_messages.content LIKE ? OR chat_messages.attachments LIKE ?)
+                    )`);
+                    params.push(`%${normalizedSearch}%`, `%${normalizedSearch}%`);
+                }
+
+                if (phoneSearchEnabled) {
+                    const phonePattern = `%${phoneDigits}%`;
+                    searchConditions.push(`(
+                        ${phoneDigitsExpression('chat_sessions.visitorPhone')} LIKE ?
+                        OR EXISTS (
+                            SELECT 1 FROM orders
+                            WHERE orders.visitorId = chat_sessions.visitorId
+                            AND ${phoneDigitsExpression('orders.clientPhone')} LIKE ?
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM call_requests
+                            WHERE call_requests.visitorId = chat_sessions.visitorId
+                            AND ${phoneDigitsExpression('call_requests.phone')} LIKE ?
+                        )
+                    )`);
+                    params.push(phonePattern, phonePattern, phonePattern);
+                }
+
+                conditions.push(`(${searchConditions.join(' OR ')})`);
+            }
+            const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+            const joins = 'FROM chat_sessions LEFT JOIN visitor_clients ON visitor_clients.visitorId = chat_sessions.visitorId';
+            const total = this.db.prepare(`SELECT COUNT(*) AS total ${joins} ${where}`).get(...params).total;
+            const select = `
+                SELECT chat_sessions.*, visitor_clients.clientNumber,
+                    (
+                        SELECT COUNT(*) FROM chat_messages
+                        WHERE chat_messages.sessionId = chat_sessions.id
+                            AND chat_messages.role = 'user'
+                            AND (chat_sessions.lastAdminReadAt IS NULL OR chat_messages.createdAt > chat_sessions.lastAdminReadAt)
+                    ) AS unreadCount
+                ${joins}
+                ${where}
+                ORDER BY chat_sessions.updatedAt DESC LIMIT ? OFFSET ?
+            `;
+            const sessions = this.db.prepare(select).all(...params, limit, offset);
             return { data: sessions.map((session) => ({
                 ...session,
                 messages: this.getChatMessages(session.id)
@@ -986,6 +1401,23 @@ class BalconyDatabase {
             return result.changes > 0;
         } catch (error) {
             logger.error('Update chat session status error', error);
+            return false;
+        }
+    }
+
+    markChatSessionRead(id) {
+        try {
+            const result = this.db.prepare(`
+                UPDATE chat_sessions
+                SET lastAdminReadAt = COALESCE(
+                    (SELECT MAX(createdAt) FROM chat_messages WHERE sessionId = ? AND role = 'user'),
+                    ?
+                )
+                WHERE id = ?
+            `).run(id, new Date().toISOString(), id);
+            return result.changes > 0;
+        } catch (error) {
+            logger.error('Mark chat session read error', error);
             return false;
         }
     }

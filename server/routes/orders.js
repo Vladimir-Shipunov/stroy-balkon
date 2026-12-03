@@ -51,7 +51,8 @@ module.exports = function createOrdersRouter(deps) {
 
             const order = {
                 id: uuidv4(),
-                orderId: `ORD-${Date.now()}`,
+                orderId: '',
+                visitorId: deps.ensureVisitorId ? deps.ensureVisitorId(req, res) : null,
                 clientName,
                 clientPhone,
                 clientEmail,
@@ -123,7 +124,11 @@ module.exports = function createOrdersRouter(deps) {
             const page = cleanInteger(req.query.page, { min: 1, max: 10000, fallback: 1 });
             const limit = cleanInteger(req.query.limit, { min: 1, max: 100, fallback: 20 });
             const status = cleanEnum(req.query.status, validStatuses, null);
-            const orders = db.getOrders({ page, limit, status });
+            const search = cleanString(req.query.search, { max: 200 });
+            const clientNumber = cleanInteger(req.query.clientNumber, { min: 1, max: 2147483647, fallback: null });
+            const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateFrom || '')) ? req.query.dateFrom : null;
+            const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateTo || '')) ? req.query.dateTo : null;
+            const orders = db.getOrders({ page, limit, status, search, clientNumber, dateFrom, dateTo });
 
             return res.json({
                 success: true,

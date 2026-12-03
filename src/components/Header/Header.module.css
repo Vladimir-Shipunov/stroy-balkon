@@ -1,7 +1,7 @@
 .header {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 160;
   background: rgba(250, 248, 245, 0.7);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid transparent;
@@ -129,6 +129,14 @@
   justify-content: center;
   border-radius: var(--radius-sm);
   color: var(--text);
+}
+
+.menuSymbol {
+  display: none;
+}
+
+.menuIcon {
+  display: inline-flex;
 }
 
 /* ---- Mobile drawer ---- */
@@ -262,6 +270,32 @@
     display: none;
   }
   .inner {
-    gap: 12px;
+    position: relative;
+    gap: 8px;
+    padding-inline: 16px;
+  }
+  .brand {
+    min-width: 0;
+  }
+  .actions {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    min-width: 40px;
+    transform: translateY(-50%);
+  }
+  .burger {
+    position: static;
+    width: 40px;
+    height: 40px;
+    font-size: 28px;
+    line-height: 1;
+  }
+  .menuSymbol {
+    display: inline-grid;
+    place-items: center;
+  }
+  .menuIcon {
+    display: none;
   }
 }

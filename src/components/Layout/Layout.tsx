@@ -16,8 +16,9 @@ import styles from './Layout.module.css';
 export function Layout(): JSX.Element {
   return (
     <div className={styles.shell}>
+      <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
       <Header />
-      <main className={styles.main}>
+      <main id="main-content" className={styles.main}>
         <Suspense fallback={<PageLoader />}>
           <Outlet />
         </Suspense>

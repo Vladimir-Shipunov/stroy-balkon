@@ -7,3 +7,21 @@
 .main {
   flex: 1 0 auto;
 }
+
+.skipLink {
+  position: fixed;
+  z-index: 2000;
+  top: 8px;
+  left: 8px;
+  transform: translateY(-160%);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 700;
+  transition: transform var(--dur-fast);
+}
+
+.skipLink:focus {
+  transform: translateY(0);
+}

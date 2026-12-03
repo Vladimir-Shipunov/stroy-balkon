@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { usePageTitle } from '../../lib/usePageTitle';
+import { ImageLightbox } from '../../components/ImageLightbox/ImageLightbox';
 import { AdminTokenGate } from './AdminTokenGate';
 import { SavedConfigPreview } from './SavedConfigPreview';
 import { useAdminAuth } from './useAdminAuth';
@@ -36,6 +37,8 @@ interface OrderMetadata {
 interface Order {
   readonly id: string;
   readonly orderId: string;
+  readonly orderNumber: number | null;
+  readonly clientNumber: number | null;
   readonly clientName: string;
   readonly clientPhone: string;
   readonly clientEmail: string | null;
@@ -62,51 +65,61 @@ function isOrderStatus(v: unknown): v is OrderStatus {
   return typeof v === 'string' && (STATUSES as readonly string[]).includes(v);
 }
 
-/** Thin fetch wrapper for the admin-guarded orders API; calls `onUnauthorized` on a 401 (stale/wrong token). */
-async function adminFetch(url: string, token: string, onUnauthorized: () => void, init?: RequestInit): Promise<Response | null> {
+/** Thin fetch wrapper for the admin-guarded orders API; calls `onUnauthorized` on a 401. */
+async function adminFetch(url: string, onUnauthorized: () => Promise<void>, init?: RequestInit): Promise<Response | null> {
   const res = await fetch(url, {
     ...init,
-    headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}` },
+    credentials: 'same-origin',
+    headers: { ...(init?.headers ?? {}) },
   });
   if (res.status === 401) {
-    onUnauthorized();
+    await onUnauthorized();
     return null;
   }
   return res;
 }
 
 export function OrdersAdmin(): JSX.Element {
-  const { token, login, logout } = useAdminAuth();
-  if (!token) {
-    return <AdminTokenGate title="Заказы" onAuthed={login} />;
+  const auth = useAdminAuth();
+  if (!auth.authenticated) {
+    return <AdminTokenGate title="Заказы" onAuthed={auth.login} checkingSession={auth.loading} />;
   }
-  return <Panel token={token} onLogout={logout} />;
+  return <Panel onLogout={auth.logout} />;
 }
 
-function Panel({ token, onLogout }: { token: string; onLogout: () => void }): JSX.Element {
+function Panel({ onLogout }: { onLogout: () => Promise<void> }): JSX.Element {
   const { id } = useParams<{ id: string }>();
   return (
     <div className={styles.wrap}>
-      <AdminNav title="Заказы" onLogout={onLogout} />
-      {id ? <OrderDetail id={id} token={token} onUnauthorized={onLogout} /> : <OrderList token={token} onUnauthorized={onLogout} />}
+      <AdminNav onLogout={onLogout} />
+      {id ? <OrderDetail id={id} onUnauthorized={onLogout} /> : <OrderList onUnauthorized={onLogout} />}
     </div>
   );
 }
 
-function OrderList({ token, onUnauthorized }: { token: string; onUnauthorized: () => void }): JSX.Element {
+function OrderList({ onUnauthorized }: { onUnauthorized: () => Promise<void> }): JSX.Element {
   usePageTitle('Админ · Заказы');
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [status, setStatus] = useState<OrderStatus | ''>('');
+  const [search, setSearch] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setOrders(null);
+    setLoadError('');
     const qs = new URLSearchParams({ page: String(page), limit: '20' });
     if (status) qs.set('status', status);
-    adminFetch(`/api/orders?${qs}`, token, onUnauthorized).then(async (res) => {
+    if (search.trim()) qs.set('search', search.trim());
+    if (dateFrom) qs.set('dateFrom', dateFrom);
+    if (dateTo) qs.set('dateTo', dateTo);
+    adminFetch(`/api/orders?${qs}`, onUnauthorized).then(async (res) => {
       if (!res || cancelled) return;
       const data = (await res.json().catch(() => null)) as {
         success?: boolean;
@@ -115,21 +128,34 @@ function OrderList({ token, onUnauthorized }: { token: string; onUnauthorized: (
       } | null;
       if (!data?.success) {
         setOrders([]);
+        setLoadError('Не удалось загрузить заказы');
         return;
       }
       setOrders(data.orders ?? []);
       setPages(data.pagination?.pages ?? 1);
       setTotal(data.pagination?.total ?? 0);
+    }).catch((loadFailure: unknown) => {
+      if (cancelled) return;
+      setOrders([]);
+      setLoadError(loadFailure instanceof Error ? loadFailure.message : 'Ошибка загрузки заказов');
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, status, page]);
+  }, [status, search, dateFrom, dateTo, page, reloadKey, onUnauthorized]);
 
   return (
     <div className={styles.body}>
       <div className={styles.toolbar}>
+        <input
+          className={styles.filterInput}
+          type="search"
+          value={search}
+          placeholder="№ заказа, № клиента, имя, телефон, контакты…"
+          aria-label="Поиск по всем данным заказа"
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+        />
         <select
           className={styles.select}
           value={status}
@@ -145,11 +171,21 @@ function OrderList({ token, onUnauthorized }: { token: string; onUnauthorized: (
             </option>
           ))}
         </select>
+        <label className={styles.dateFilter}>С даты <input className={styles.filterInput} type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} /></label>
+        <label className={styles.dateFilter}>По дату <input className={styles.filterInput} type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} /></label>
+        <button className={styles.pageBtn} type="button" onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); setStatus(''); setPage(1); }}>
+          Сбросить
+        </button>
         {orders ? <span className={styles.count}>Всего: {total}</span> : null}
       </div>
 
       {!orders ? (
         <div className={styles.empty}>Загрузка…</div>
+      ) : loadError ? (
+        <div className={styles.empty} role="alert">
+          <p>{loadError}</p>
+          <button className={styles.pageBtn} type="button" onClick={() => setReloadKey((value) => value + 1)}>Повторить</button>
+        </div>
       ) : orders.length === 0 ? (
         <div className={styles.empty}>Заказов пока нет.</div>
       ) : (
@@ -165,10 +201,11 @@ function OrderList({ token, onUnauthorized }: { token: string; onUnauthorized: (
             {orders.map((o) => (
               <Link key={o.id} to={`/admin/orders/${o.id}`} className={styles.rowLink}>
                 <div className={styles.row} role="row">
-                  <span>{o.orderId}</span>
+                  <span>{o.orderNumber ? `№${o.orderNumber}` : o.orderId}</span>
                   <span className={styles.rowClient}>
                     <strong>{o.clientName}</strong>
                     <span>{o.clientPhone}</span>
+                    {o.clientNumber ? <span>Клиент №{o.clientNumber}</span> : null}
                   </span>
                   <span>
                     {o.balconyType}
@@ -217,12 +254,13 @@ function MetadataSummary({ metadata }: { metadata: OrderMetadata }): JSX.Element
   );
 }
 
-function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string; onUnauthorized: () => void }): JSX.Element {
+function OrderDetail({ id, onUnauthorized }: { id: string; onUnauthorized: () => Promise<void> }): JSX.Element {
   const navigate = useNavigate();
   const [order, setOrder] = useState<Order | null | undefined>(undefined);
   const [savingStatus, setSavingStatus] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   // Older orders (pre-dating the current inline base64 capture) stored an
   // `/uploads/...` file reference; that file may no longer exist on disk —
   // fail quietly instead of showing a broken-image icon.
@@ -231,7 +269,7 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
   const reload = useCallback(() => {
     setOrder(undefined);
     setScreenshotFailed(false);
-    adminFetch(`/api/orders/${encodeURIComponent(id)}`, token, onUnauthorized).then(async (res) => {
+    adminFetch(`/api/orders/${encodeURIComponent(id)}`, onUnauthorized).then(async (res) => {
       if (!res) return;
       if (!res.ok) {
         setOrder(null);
@@ -240,7 +278,7 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
       const data = (await res.json().catch(() => null)) as { success?: boolean; order?: Order } | null;
       setOrder(data?.success && data.order ? data.order : null);
     });
-  }, [id, token, onUnauthorized]);
+  }, [id, onUnauthorized]);
 
   useEffect(reload, [reload]);
 
@@ -250,7 +288,7 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
     if (!order) return;
     setSavingStatus(true);
     setActionError(null);
-    const res = await adminFetch(`/api/orders/${order.id}/status`, token, onUnauthorized, {
+    const res = await adminFetch(`/api/orders/${order.id}/status`, onUnauthorized, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: next }),
@@ -267,7 +305,7 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
     if (!order) return;
     setCancelling(true);
     setActionError(null);
-    const res = await adminFetch(`/api/orders/${order.id}/cancel`, token, onUnauthorized, {
+    const res = await adminFetch(`/api/orders/${order.id}/cancel`, onUnauthorized, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason: 'Отменено администратором' }),
@@ -344,6 +382,7 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
             <span>Имя</span>
             <span>{order.clientName}</span>
           </div>
+          {order.clientNumber ? <div className={styles.kv}><span>Номер клиента</span><span>№{order.clientNumber}</span></div> : null}
           <div className={styles.kv}>
             <span>Телефон</span>
             <span>
@@ -400,12 +439,19 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
       {order.screenshot && !screenshotFailed ? (
         <div className={styles.card}>
           <span className={styles.cardTitle}>Превью балкона</span>
-          <img
-            className={styles.screenshot}
-            src={order.screenshot}
-            alt="Превью конфигурации балкона"
-            onError={() => setScreenshotFailed(true)}
-          />
+          <button
+            type="button"
+            className={styles.screenshotButton}
+            onClick={() => setPreview(order.screenshot!)}
+            aria-label="Открыть превью балкона"
+          >
+            <img
+              className={styles.screenshot}
+              src={order.screenshot}
+              alt="Превью конфигурации балкона"
+              onError={() => setScreenshotFailed(true)}
+            />
+          </button>
         </div>
       ) : order.metadata?.scene2d ? (
         // No captured screenshot (older order, or the capture failed) — fall back to
@@ -414,6 +460,13 @@ function OrderDetail({ id, token, onUnauthorized }: { id: string; token: string;
           <span className={styles.cardTitle}>Превью балкона (восстановлено из конфигурации)</span>
           <SavedConfigPreview scene2d={order.metadata.scene2d} fallback={<p className={styles.comment}>Не удалось восстановить превью — неизвестная или устаревшая конфигурация.</p>} />
         </div>
+      ) : null}
+      {preview ? (
+        <ImageLightbox
+          src={preview}
+          alt="Превью конфигурации балкона"
+          onClose={() => setPreview(null)}
+        />
       ) : null}
     </div>
   );

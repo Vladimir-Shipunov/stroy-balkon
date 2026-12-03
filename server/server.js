@@ -11,6 +11,12 @@ const multer = require('multer');
 const Anthropic = require('@anthropic-ai/sdk');
 const logger = require('./utils/logger');
 const { cleanPhone, cleanString } = require('./utils/validation');
+const { createAdminLoginLimiter } = require('./middleware/admin-login-limiter');
+const {
+    createAdminApiLimiter,
+    createApiLimiter,
+    createChatPollingLimiter
+} = require('./middleware/api-limiter');
 
 dotenv.config();
 
@@ -66,7 +72,8 @@ function sanitizeChatFilename(originalName = 'file', mimeType = '') {
         : (mimeToExtension[String(mimeType).toLowerCase()] || '');
     const base = path.basename(originalName, ext)
         .normalize('NFKD')
-        .replace(/[^\w.-]+/g, '-')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\p{L}\p{N}_. -]+/gu, '-')
         .replace(/-+/g, '-')
         .replace(/\.+$/g, '')
         .replace(/^-|-$/g, '')
@@ -74,13 +81,23 @@ function sanitizeChatFilename(originalName = 'file', mimeType = '') {
     return `${base}${safeExtension || '.bin'}`;
 }
 
-const apiLimiter = rateLimit({
+function repairChatText(value = '') {
+    const text = String(value);
+    if (!/[ÐÑÃÂ]/.test(text)) return text;
+    try {
+        const repaired = Buffer.from(text, 'latin1').toString('utf8');
+        return repaired && !repaired.includes('\uFFFD') ? repaired : text;
+    } catch {
+        return text;
+    }
+}
+
+const apiLimiter = createApiLimiter({
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
-    max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100,
-    message: { success: false, error: 'Слишком много запросов. Попробуйте позже.' },
-    standardHeaders: true,
-    legacyHeaders: false
+    max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100
 });
+const adminApiLimiter = createAdminApiLimiter();
+const chatPollingLimiter = createChatPollingLimiter();
 
 const callRequestLimiter = rateLimit({
     windowMs: 10 * 60 * 1000,
@@ -109,6 +126,8 @@ const aiChatLimiter = rateLimit({
     legacyHeaders: false,
     keyGenerator: (req) => req.ip
 });
+
+const adminLoginLimiter = createAdminLoginLimiter();
 
 // Uploads are a public write endpoint (screenshot capture) — throttle like the
 // other public write/compute endpoints above, mirroring callRequestLimiter.
@@ -150,14 +169,10 @@ const allowedOrigins = new Set(
 // In development the Vite dev server runs on a different origin (5173/5174 + LAN
 // IPs) and proxies /api here — allow local origins so the SPA can reach the API.
 const devOriginPattern = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|172\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/;
-// CSRF posture: this API has no cookie-based/session auth anywhere (grepped —
-// no express-session/cookie-parser, no Set-Cookie on login). Admin routes are
-// guarded by an explicit `Authorization: Bearer <token>` / `X-Admin-Token` header
-// (see middleware/admin-auth.js) which a browser never attaches automatically to
-// a cross-site request, and every route sits behind the origin allowlist below.
-// With no ambient credential for a forged cross-site request to ride on, the
-// classic CSRF token dance would add complexity (and break the SPA's simple
-// fetch() calls) without closing a real gap — so it's intentionally omitted.
+// Browser admin sessions use an HttpOnly, SameSite=Strict cookie. The admin
+// guard also requires a trusted Origin on cookie-authenticated mutations; the
+// CORS allowlist below remains in place. Bearer headers remain available for
+// non-browser API clients.
 app.use(cors({
     origin: (origin, callback) => {
         if (
@@ -239,12 +254,15 @@ const telegramBot = new TelegramBot({
 
 const { createAdminGuard } = require('./middleware/admin-auth');
 const adminGuard = createAdminGuard();
+const adminAuthRouter = require('./routes/admin-auth');
 
 const ordersRouter = require('./routes/orders');
 const catalogRouter = require('./routes/catalog');
 const projectsRouter = require('./routes/projects');
 
-app.use('/api/orders', ordersRouter({ db, emailService, telegramBot, adminGuard }));
+app.use('/api/orders', ordersRouter({ db, emailService, telegramBot, adminGuard, ensureVisitorId: ensureChatVisitorId }));
+app.use('/api/admin', adminApiLimiter);
+app.use('/api/admin', adminAuthRouter({ adminGuard, loginLimiter: adminLoginLimiter, secure: NODE_ENV === 'production' }));
 app.use('/api/catalog', catalogRouter({ db }));
 // `/api/price/quote` and `/api/pricing/calculate` are intentionally NOT mounted.
 // Owner decision (docs/vam-2d-mapping.md, confirmed again 2026-10-10): this site
@@ -431,6 +449,7 @@ app.post('/api/request-call', callRequestLimiter, async (req, res) => {
         }
 
         const callRequest = {
+            visitorId: ensureChatVisitorId(req, res),
             name,
             phone,
             createdAt: new Date().toISOString(),
@@ -453,6 +472,8 @@ app.post('/api/request-call', callRequestLimiter, async (req, res) => {
 
         return res.json({
             success: true,
+            callNumber: saved.callNumber,
+            clientNumber: db.getClientNumber(saved.visitorId),
             message: 'Заявка принята. Мы перезвоним в ближайшее время.'
         });
     } catch (error) {
@@ -465,7 +486,7 @@ app.post('/api/request-call', callRequestLimiter, async (req, res) => {
 });
 
 const CHAT_VISITOR_COOKIE = 'stroy_chat_visitor';
-const CHAT_COOKIE_MAX_AGE = 48 * 60 * 60;
+const CHAT_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
 function readChatVisitorId(req) {
     const cookieHeader = req.headers.cookie || '';
@@ -484,22 +505,27 @@ function setChatVisitorCookie(res, visitorId) {
     );
 }
 
+function ensureChatVisitorId(req, res) {
+    const visitorId = readChatVisitorId(req) || `v_${require('crypto').randomBytes(24).toString('hex')}`;
+    setChatVisitorCookie(res, visitorId);
+    db.getClientNumber(visitorId);
+    return visitorId;
+}
+
 // Live manager chat (separate from the AI consultant).
 app.post('/api/chat/sessions', aiChatLimiter, async (req, res) => {
     try {
-        const crypto = require('crypto');
         const now = new Date().toISOString();
-        let visitorId = readChatVisitorId(req);
-        if (!visitorId) {
-            visitorId = `v_${crypto.randomBytes(24).toString('hex')}`;
-        }
-        setChatVisitorCookie(res, visitorId);
+        const visitorId = ensureChatVisitorId(req, res);
+        const clientNumber = db.getClientNumber(visitorId);
         const existing = db.getChatSessionByVisitor(visitorId);
         if (existing) {
             db.touchChatSession(existing.id);
             return res.status(200).json({
                 success: true,
                 sessionId: existing.id,
+                chatNumber: existing.chatNumber,
+                visitorNumber: clientNumber,
                 expiresInSeconds: CHAT_COOKIE_MAX_AGE,
                 messages: db.getChatMessages(existing.id)
             });
@@ -517,11 +543,13 @@ app.post('/api/chat/sessions', aiChatLimiter, async (req, res) => {
             return res.status(500).json({ success: false, error: 'Не удалось создать чат' });
         }
         await telegramBot.sendMessage(
-            `<b>Новый чат на сайте</b>\n\nСтраница: ${session.page}\nИмя: ${session.visitorName || 'не указано'}\nТелефон: ${session.visitorPhone || 'не указан'}\nСсылка: ${siteUrl}/admin/chats/${session.id}`
+            `<b>Новый чат на сайте</b>\n\nЧат №${session.chatNumber}\nПосетитель: №${clientNumber}\nСтраница: ${session.page}\nИмя: ${session.visitorName || 'не указано'}\nТелефон: ${session.visitorPhone || 'не указан'}\nСсылка: ${siteUrl}/admin/chats/${session.id}`
         );
         return res.status(201).json({
             success: true,
             sessionId: session.id,
+            chatNumber: session.chatNumber,
+            visitorNumber: clientNumber,
             expiresInSeconds: CHAT_COOKIE_MAX_AGE,
             messages: []
         });
@@ -531,7 +559,7 @@ app.post('/api/chat/sessions', aiChatLimiter, async (req, res) => {
     }
 });
 
-app.get('/api/chat/session', (req, res) => {
+app.get('/api/chat/session', chatPollingLimiter, (req, res) => {
     const visitorId = readChatVisitorId(req);
     if (!visitorId) {
         return res.json({ success: true, sessionId: null, messages: [] });
@@ -544,6 +572,8 @@ app.get('/api/chat/session', (req, res) => {
     return res.json({
         success: true,
         sessionId: session.id,
+        chatNumber: session.chatNumber,
+        visitorNumber: db.getClientNumber(visitorId),
         expiresInSeconds: CHAT_COOKIE_MAX_AGE,
         messages: db.getChatMessages(session.id)
     });
@@ -569,7 +599,7 @@ app.post('/api/chat/sessions/:id/messages', aiChatLimiter, chatUpload.array('fil
             role: 'user',
             content,
             attachments: files.map((file) => ({
-                name: file.originalname,
+                name: repairChatText(file.originalname),
                 url: `/uploads/chat/${encodeURIComponent(file.filename)}`,
                 size: file.size,
                 mimeType: file.mimetype || (path.extname(file.filename).toLowerCase() === '.png'
@@ -584,7 +614,7 @@ app.post('/api/chat/sessions/:id/messages', aiChatLimiter, chatUpload.array('fil
             return res.status(500).json({ success: false, error: 'Не удалось отправить сообщение' });
         }
         await telegramBot.sendMessage(
-            `<b>Новое сообщение в чате</b>\n\nЧат: ${sessionId}\nСтраница: ${db.getChatSession(sessionId)?.page || 'сайт'}\nСообщение: ${content.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}\nСсылка: ${siteUrl}/admin/chats/${sessionId}`
+            `<b>Новое сообщение в чате</b>\n\nЧат №${session.chatNumber}\nПосетитель: №${db.getClientNumber(visitorId)}\nСтраница: ${db.getChatSession(sessionId)?.page || 'сайт'}\nСообщение: ${content.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}\nСсылка: ${siteUrl}/admin/chats/${sessionId}`
         );
         return res.status(201).json({ success: true, message });
     } catch (error) {
@@ -593,7 +623,7 @@ app.post('/api/chat/sessions/:id/messages', aiChatLimiter, chatUpload.array('fil
     }
 });
 
-app.get('/api/chat/sessions/:id/messages', (req, res) => {
+app.get('/api/chat/sessions/:id/messages', chatPollingLimiter, (req, res) => {
     const sessionId = cleanString(req.params.id, { max: 80 });
     const session = db.getChatSession(sessionId);
     const visitorId = readChatVisitorId(req);
@@ -604,14 +634,29 @@ app.get('/api/chat/sessions/:id/messages', (req, res) => {
 });
 
 app.get('/api/admin/chat-sessions', adminGuard, (req, res) => {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
+    const page = Math.max(1, Math.min(parseInt(req.query.page, 10) || 1, 10000));
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit, 10) || 20, 100));
     const status = ['new', 'processing', 'answered', 'closed'].includes(req.query.status) ? req.query.status : null;
-    const sessions = db.getChatSessions({ page, limit, status });
+    const search = cleanString(req.query.search, { max: 200 });
+    const clientNumber = /^\d{1,10}$/.test(String(req.query.clientNumber || '')) ? Number(req.query.clientNumber) : null;
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateFrom || '')) ? req.query.dateFrom : null;
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateTo || '')) ? req.query.dateTo : null;
+    const sessions = db.getChatSessions({ page, limit, status, search, clientNumber, dateFrom, dateTo });
     return res.json({
         success: true,
-        sessions: sessions.data,
+        sessions: sessions.data.map((session) => ({ ...session, visitorNumber: session.clientNumber ?? null })),
         pagination: { page: sessions.page, limit: sessions.limit, total: sessions.total, pages: Math.ceil(sessions.total / sessions.limit) }
+    });
+});
+
+app.get('/api/admin/chat-sessions/:id/related', adminGuard, (req, res) => {
+    const session = db.getChatSession(cleanString(req.params.id, { max: 80 }));
+    if (!session) return res.status(404).json({ success: false, error: 'Чат не найден' });
+    if (!session.visitorId) return res.json({ success: true, orders: [], calls: [] });
+    return res.json({
+        success: true,
+        orders: db.getOrdersByVisitor(session.visitorId),
+        calls: db.getCallRequestsByVisitor(session.visitorId)
     });
 });
 
@@ -622,6 +667,14 @@ app.post('/api/admin/chat-sessions/:id/status', adminGuard, (req, res) => {
         return res.status(400).json({ success: false, error: 'Некорректный статус' });
     }
     if (!db.updateChatSessionStatus(id, status)) {
+        return res.status(404).json({ success: false, error: 'Чат не найден' });
+    }
+    return res.json({ success: true });
+});
+
+app.post('/api/admin/chat-sessions/:id/read', adminGuard, (req, res) => {
+    const id = cleanString(req.params.id, { max: 80 });
+    if (!db.markChatSessionRead(id)) {
         return res.status(404).json({ success: false, error: 'Чат не найден' });
     }
     return res.json({ success: true });
@@ -641,7 +694,7 @@ app.post('/api/admin/chat-sessions/:id/messages', adminGuard, chatUpload.array('
         role: 'manager',
         content,
         attachments: files.map((file) => ({
-            name: file.originalname,
+            name: repairChatText(file.originalname),
             url: `/uploads/chat/${encodeURIComponent(file.filename)}`,
             size: file.size,
             mimeType: file.mimetype || (path.extname(file.filename).toLowerCase() === '.png'
@@ -658,10 +711,14 @@ app.post('/api/admin/chat-sessions/:id/messages', adminGuard, chatUpload.array('
 });
 
 app.get('/api/admin/call-requests', adminGuard, (req, res) => {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
+    const page = Math.max(1, Math.min(parseInt(req.query.page, 10) || 1, 10000));
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit, 10) || 20, 100));
     const status = ['pending', 'processed', 'cancelled'].includes(req.query.status) ? req.query.status : null;
-    const calls = db.getCallRequests({ page, limit, status });
+    const search = cleanString(req.query.search, { max: 200 });
+    const clientNumber = /^\d{1,10}$/.test(String(req.query.clientNumber || '')) ? Number(req.query.clientNumber) : null;
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateFrom || '')) ? req.query.dateFrom : null;
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dateTo || '')) ? req.query.dateTo : null;
+    const calls = db.getCallRequests({ page, limit, status, search, clientNumber, dateFrom, dateTo });
     return res.json({
         success: true,
         calls: calls.data,
@@ -893,7 +950,10 @@ app.get('/uploads/chat/:filename', (req, res) => {
         '.fb2': 'application/xml'
     };
     res.setHeader('Content-Type', mimeTypes[extension] || 'application/octet-stream');
-    res.setHeader('Content-Disposition', 'inline');
+    const url = `/uploads/chat/${encodeURIComponent(filename)}`;
+    const attachmentName = repairChatText(db.findChatAttachmentName(url) || filename);
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(attachmentName)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', NODE_ENV === 'production' ? 'public, max-age=604800' : 'no-cache');
     return res.sendFile(filePath);

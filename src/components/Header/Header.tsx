@@ -78,7 +78,8 @@ export function Header(): JSX.Element {
             aria-expanded={menuOpen}
             type="button"
           >
-            {menuOpen ? <CloseIcon /> : <MenuIcon />}
+            <span className={styles.menuSymbol} aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
+            <span className={styles.menuIcon} aria-hidden="true">{menuOpen ? <CloseIcon /> : <MenuIcon />}</span>
           </button>
         </div>
       </div>

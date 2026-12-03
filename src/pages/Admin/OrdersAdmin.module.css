@@ -56,6 +56,24 @@
   flex-wrap: wrap;
 }
 
+.filterInput {
+  min-width: 180px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.dateFilter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .select {
   padding: 9px 12px;
   border-radius: var(--radius-sm);
@@ -216,6 +234,9 @@ a.rowLink:hover .row {
   .detailGrid {
     grid-template-columns: 1fr;
   }
+  .filterInput {
+    min-width: 100%;
+  }
   .row,
   .rowHead {
     grid-template-columns: 1fr 1fr;
@@ -302,6 +323,15 @@ a.rowLink:hover .row {
   width: 100%;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
+}
+
+.screenshotButton {
+  width: 100%;
+  display: block;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
 }
 
 .statusRow {

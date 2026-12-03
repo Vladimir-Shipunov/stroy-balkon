@@ -187,8 +187,24 @@
 /* ===== Services ===== */
 .servicesGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+}
+
+.serviceReveal {
+  display: flex;
+}
+
+.serviceReveal > * {
+  flex: 1;
+}
+
+.serviceReveal > * > :global(p) {
+  min-height: calc(2 * 1.55em);
+}
+
+.serviceReveal > * > :global(ul) {
+  margin-top: 0;
 }
 
 /* ===== Configurator promo ===== */
@@ -507,6 +523,11 @@
 }
 
 @media (max-width: 640px) {
+  .heroTitle {
+    font-size: clamp(2.1rem, 9.2vw, 2.35rem);
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+  }
   .servicesGrid,
   .reasonsGrid,
   .reviews,

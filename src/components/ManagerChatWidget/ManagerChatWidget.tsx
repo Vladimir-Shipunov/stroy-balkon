@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
+import { ImageLightbox } from '../ImageLightbox/ImageLightbox';
+import { PaperclipIcon } from '../icons';
 import styles from './ManagerChatWidget.module.css';
 
 interface Message {
@@ -35,6 +37,9 @@ export function ManagerChatWidget(): JSX.Element | null {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [preview, setPreview] = useState<ChatAttachment | null>(null);
+  const [visitorNumber, setVisitorNumber] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -76,6 +81,7 @@ export function ManagerChatWidget(): JSX.Element | null {
           localStorage.setItem(SESSION_KEY, data.sessionId);
           setSessionId(data.sessionId);
           setMessages(data.messages ?? []);
+          setVisitorNumber(data.visitorNumber ?? null);
         } else {
           localStorage.removeItem(SESSION_KEY);
           setSessionId(null);
@@ -109,6 +115,18 @@ export function ManagerChatWidget(): JSX.Element | null {
   }, [open, sessionId]);
 
   useEffect(() => {
+    if (!open) return;
+    function closeOnOutsidePointer(event: PointerEvent): void {
+      const root = rootRef.current;
+      if (root && event.target instanceof Node && !root.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
+  }, [open]);
+
+  useEffect(() => {
     if (open) scrollToBottom();
   }, [open, messages]);
 
@@ -131,6 +149,7 @@ export function ManagerChatWidget(): JSX.Element | null {
         if (!activeSession) throw new Error('chat');
         localStorage.setItem(SESSION_KEY, activeSession);
         setSessionId(activeSession);
+        setVisitorNumber(data.visitorNumber ?? null);
       }
       const body = new FormData();
       body.set('content', content);
@@ -164,13 +183,13 @@ export function ManagerChatWidget(): JSX.Element | null {
   if (location.pathname.startsWith('/admin')) return null;
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} ref={rootRef}>
       {open ? (
         <section className={styles.panel} role="dialog" aria-label="Чат с менеджером">
           <header className={styles.head}>
             <div>
               <strong>Написать менеджеру</strong>
-              <span>Ответим и уточним детали</span>
+              <span>{visitorNumber ? `Посетитель №${visitorNumber}` : 'Ответим и уточним детали'}</span>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Закрыть">×</button>
           </header>
@@ -185,41 +204,50 @@ export function ManagerChatWidget(): JSX.Element | null {
                 {message.content ? <p>{message.content}</p> : null}
                 {message.attachments?.map((attachment) => (
                   attachment.mimeType.startsWith('image/') ? (
-                    <img
+                    <button
                       key={attachment.url}
-                      className={styles.attachmentImage}
-                      src={attachment.url}
-                      alt=""
-                      loading="lazy"
-                      onLoad={scrollToBottom}
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none';
-                        scrollToBottom();
-                      }}
-                    />
+                      className={styles.imageLink}
+                      type="button"
+                      onClick={() => setPreview(attachment)}
+                      title="Открыть фотографию"
+                    >
+                      <img
+                        className={styles.attachmentImage}
+                        src={attachment.url}
+                        alt=""
+                        loading="lazy"
+                        onLoad={scrollToBottom}
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                          scrollToBottom();
+                        }}
+                      />
+                    </button>
                   ) : (
-                      <a
-                        className={styles.fileCard}
-                        key={attachment.url}
-                        href={attachment.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        download={false}
-                        title={`Открыть ${attachment.name}`}
-                      >
+                      <div className={styles.fileCard} key={attachment.url}>
                         <span className={styles.fileIcon} aria-hidden="true">
-                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                            <path d="M14 2v6h6M8 13h8M8 17h5" />
-                          </svg>
+                          <PaperclipIcon size={20} />
                         </span>
-                        <span className={styles.fileInfo}>
+                        <a
+                          className={styles.fileInfo}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Открыть ${attachment.name}`}
+                        >
                           <span className={styles.fileName}>{attachment.name}</span>
-                          <span className={styles.fileMeta}>
-                            {formatFileSize(attachment.size)}
-                          </span>
-                        </span>
-                      </a>
+                          <span className={styles.fileMeta}>{formatFileSize(attachment.size)}</span>
+                        </a>
+                        <a
+                          className={styles.downloadBtn}
+                          href={`${attachment.url}?download=1`}
+                          download
+                          title="Скачать файл"
+                          aria-label={`Скачать ${attachment.name}`}
+                        >
+                          ↓
+                        </a>
+                      </div>
                   )
                 ))}
               </div>
@@ -252,9 +280,7 @@ export function ManagerChatWidget(): JSX.Element | null {
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Прикрепить фотографию или файл"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21.44 11.05l-8.49 8.49a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.19 9.19a2 2 0 01-2.83-2.83l8.49-8.49" />
-                </svg>
+                <PaperclipIcon size={22} aria-hidden="true" />
               </button>
               <input
                 value={input}
@@ -299,6 +325,13 @@ export function ManagerChatWidget(): JSX.Element | null {
           </svg>
         )}
       </button>
+      {preview ? (
+        <ImageLightbox
+          src={preview.url}
+          alt={preview.name}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }

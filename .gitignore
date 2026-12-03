@@ -5,6 +5,7 @@ package-lock.json
 # База данных
 database/*.db
 database/*.sqlite
+database/*.db-*
 
 # Загрузки
 public/uploads/*

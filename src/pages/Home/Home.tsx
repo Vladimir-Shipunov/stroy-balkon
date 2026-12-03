@@ -101,7 +101,7 @@ export function Home(): JSX.Element {
         </Reveal>
         <div className={styles.servicesGrid}>
           {SERVICES.map((service, i) => (
-            <Reveal key={service.id} delay={(i % 3) * 90}>
+            <Reveal key={service.id} className={styles.serviceReveal} delay={(i % 3) * 90}>
               <ServiceCard service={service} />
             </Reveal>
           ))}

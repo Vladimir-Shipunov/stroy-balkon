@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useCallModal } from '../../components/CallModal/CallModalProvider';
 import { PageHero } from '../../components/PageHero/PageHero';
 import { Reveal } from '../../components/Reveal';
+import { ImageLightbox } from '../../components/ImageLightbox/ImageLightbox';
 import { PROJECTS, type ProjectItem } from '../../data/site';
 import { usePageTitle } from '../../lib/usePageTitle';
 import styles from './Portfolio.module.css';
@@ -19,6 +20,7 @@ export function Portfolio(): JSX.Element {
   usePageTitle('Портфолио работ');
   const { open } = useCallModal();
   const [filter, setFilter] = useState<Filter>('Все');
+  const [preview, setPreview] = useState<ProjectItem | null>(null);
 
   const filters = useMemo(() => {
     const counts = new Map<ProjectItem['category'], number>();
@@ -69,10 +71,15 @@ export function Portfolio(): JSX.Element {
           {visible.map((item, i) => (
             <Reveal key={item.id} delay={(i % 3) * 70}>
               <article className={styles.card}>
-                <div className={styles.media}>
+                <button
+                  className={styles.media}
+                  type="button"
+                  onClick={() => setPreview(item)}
+                  aria-label={`Открыть фотографию: ${item.title}`}
+                >
                   <img className={styles.thumb} src={item.image} alt={item.imageAlt} loading="lazy" decoding="async" />
                   <span className={styles.badge}>{item.category}</span>
-                </div>
+                </button>
                 <div className={styles.body}>
                   <h3 className={styles.cardTitle}>{item.title}</h3>
                   <p className={styles.summary}>{item.summary}</p>
@@ -92,6 +99,13 @@ export function Portfolio(): JSX.Element {
           </button>
         </Reveal>
       </section>
+      {preview ? (
+        <ImageLightbox
+          src={preview.image}
+          alt={preview.imageAlt}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </>
   );
 }

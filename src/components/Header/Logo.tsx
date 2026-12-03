@@ -1,6 +1,7 @@
 /**
- * @file Logo — gold badge with a stylised glazed-balcony glyph + wordmark.
+ * @file Logo — fixed brand assets from the original STROY-BALKON website.
  */
+import { BRANDING } from '../../data/branding';
 import styles from './Logo.module.css';
 
 interface LogoProps {
@@ -16,19 +17,12 @@ interface LogoProps {
 export function Logo({ onDark = false, compact = false }: LogoProps): JSX.Element {
   return (
     <span className={`${styles.logo} ${onDark ? styles.onDark : ''}`}>
-      <span className={styles.mark} aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="100%" height="100%">
-          <rect x="6" y="4" width="20" height="24" rx="2" fill="rgba(255,255,255,0.16)" />
-          <rect x="6" y="4" width="20" height="24" rx="2" fill="none" stroke="#fff" strokeWidth="1.6" />
-          <path d="M16 4v24M6 16h20" stroke="#fff" strokeWidth="1.4" />
-          <rect x="9" y="20.5" width="14" height="4" rx="1" fill="#fff" opacity="0.9" />
-        </svg>
-      </span>
-      {!compact && (
-        <span className={styles.word}>
-          STROY<span className={styles.msk}>-BALKON</span>
-        </span>
-      )}
+      <img
+        className={compact ? styles.compactMark : styles.logoImage}
+        src={compact ? BRANDING.logoMark : BRANDING.logo}
+        alt={compact ? '' : BRANDING.name}
+        aria-hidden={compact || undefined}
+      />
     </span>
   );
 }

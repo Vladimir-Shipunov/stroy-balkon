@@ -19,6 +19,7 @@ import {
 import { PageHero } from '../../components/PageHero/PageHero';
 import { COMPANY } from '../../data/site';
 import { usePageTitle } from '../../lib/usePageTitle';
+import { formatRussianPhone } from '../../lib/phone';
 import styles from './Contacts.module.css';
 
 type Status = 'idle' | 'sending' | 'success' | 'error';
@@ -180,7 +181,7 @@ export function Contacts(): JSX.Element {
                     className={styles.input}
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(formatRussianPhone(e.target.value))}
                     placeholder="+7 (___) ___-__-__"
                     autoComplete="tel"
                     inputMode="tel"

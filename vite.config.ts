@@ -86,7 +86,10 @@ function serveChatFiles(): Plugin {
           return next();
         }
         res.setHeader('Content-Type', type);
-        res.setHeader('Content-Disposition', 'inline');
+        const download = req.url?.includes('download=1');
+        res.setHeader('Content-Disposition', download
+          ? `attachment; filename*=UTF-8''${encodeURIComponent(filePath.split(/[\\\\/]/).pop() ?? 'file')}`
+          : 'inline');
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         createReadStream(filePath).pipe(res);
