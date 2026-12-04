@@ -46,13 +46,37 @@ function preload(urls: readonly string[]): Promise<string[]> {
 }
 
 /** The layers of a layer list, in order, once each has loaded (a layer that fails to load is left out). */
-function loadImages(urls: readonly string[]): Promise<PaintLayer[]> {
+function placeCabinetAtBack(image: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not prepare the cabinet layer');
+
+  const scale = 0.65;
+  ctx.translate(canvas.width / 2, canvas.height / 2 + canvas.height * 0.03);
+  ctx.scale(scale, scale);
+  ctx.translate(-canvas.width / 2, -canvas.height / 2);
+  ctx.drawImage(image, 0, 0);
+  return canvas;
+}
+
+function loadImages(urls: readonly string[], viewIndex: 0 | 1): Promise<PaintLayer[]> {
   return Promise.all(
     urls.map(
       (url) =>
-        new Promise<PaintLayer | null>((resolve) => {
+        new Promise<PaintLayer | null>((resolve, reject) => {
           const img = new Image();
-          img.onload = () => resolve({ url, image: img });
+          img.onload = () => {
+            try {
+              const image = viewIndex === 1 && url.includes('/shkaf/')
+                ? placeCabinetAtBack(img)
+                : img;
+              resolve({ url, image });
+            } catch (error) {
+              reject(error);
+            }
+          };
           img.onerror = () => resolve(null);
           img.src = url;
         }),
@@ -138,11 +162,13 @@ export const VamScene = forwardRef<VamSceneHandle, VamSceneProps>(function VamSc
   useEffect(() => {
     if (!warp) return undefined;
     let cancelled = false;
-    void loadImages(shown).then((loaded) => {
+    void loadImages(shown, viewIndex).then((loaded) => {
       if (cancelled) return;
       const next = prepareWarp(loaded, mirror, warp, backdrop);
       preparedRef.current = next;
       setPrepared(next);
+    }).catch((error: unknown) => {
+      console.error('The scene layers could not be prepared', error);
     });
     return () => {
       cancelled = true;
