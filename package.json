@@ -12,6 +12,7 @@
     "test:geometry": "node --experimental-strip-types --import ./scripts/register-ts-esm-loader.mjs --test \"src/pages/Configurator/__tests__/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "typecheck:geometry-tests": "tsc --noEmit -p tsconfig.test.json",
+    "generate:vam-tiles": "node scripts/generateVamTileLayers.mjs",
     "dev:app": "vite",
     "build:app": "vite build",
     "preview:app": "vite preview",

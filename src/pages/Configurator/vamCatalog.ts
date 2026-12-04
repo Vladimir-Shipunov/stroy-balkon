@@ -15,7 +15,7 @@
  * pre-rendered visuals, not a procedural approximation of them).
  */
 import { VAM_APP_SCREENS } from './vamApp.generated';
-import type { AppHotspot, AppOption, AppSlot, AppView, HotspotKind } from './vamApp.generated';
+import type { AppColor, AppHotspot, AppOption, AppSlot, AppView, HotspotKind } from './vamApp.generated';
 import { VAM_AVAILABLE_SHAPES, VAM_SHAPES, VAM_TYPES, findVamShape, findVamType } from './vamShapes';
 import type { VamGlazingDef, VamShapeDef, VamTypeDef } from './vamShapes';
 import { planSurfaces } from './planGeometry';
@@ -61,6 +61,29 @@ export interface VamScreen {
 }
 
 const DEFAULT_SHAPE = VAM_AVAILABLE_SHAPES[0]!;
+const MODERN_TILE_COLORS: readonly AppColor[] = [
+  { k: 1, hex: '#f1f0ec', name: 'Белая плитка', swatch: '/vam/tiles/swatches/white.webp' },
+  { k: 2, hex: '#28292b', name: 'Чёрная плитка', swatch: '/vam/tiles/swatches/black.webp' },
+];
+
+function modernizeTileOption(option: AppOption): AppOption {
+  return option.id === 'plitka' ? { ...option, colors: MODERN_TILE_COLORS } : option;
+}
+
+function modernizeFloorHotspot(hotspot: AppHotspot): AppHotspot {
+  if (hotspot.kind !== 'floor') return hotspot;
+  return {
+    ...hotspot,
+    slots: hotspot.slots.map((slot) => ({
+      ...slot,
+      options: slot.options.map(modernizeTileOption),
+    })),
+  };
+}
+
+function modernizeView(view: AppView): AppView {
+  return { ...view, hotspots: view.hotspots.map(modernizeFloorHotspot) };
+}
 
 export function vamShapeType(shape: VamShapeDef): VamTypeDef {
   return findVamType(shape.type) ?? VAM_TYPES[0]!;
@@ -76,7 +99,8 @@ export function vamScreen(sel: VamSelection): VamScreen {
   const shape = findVamShape(sel.shape) ?? DEFAULT_SHAPE;
   const glazings = vamShapeGlazings(shape);
   const glazing = glazings.find((g) => g.id === sel.glazing) ?? glazings[0]!;
-  return { id: glazing.screen, mirror: glazing.mirror === true, views: VAM_APP_SCREENS[glazing.screen]! };
+  const [first, second] = VAM_APP_SCREENS[glazing.screen]!;
+  return { id: glazing.screen, mirror: glazing.mirror === true, views: [modernizeView(first), modernizeView(second)] };
 }
 
 /** Reference option lists for the plan view: the app's own materials and colours
@@ -123,7 +147,7 @@ export function vamPlanHotspots(shapeId: string): AppHotspot[] {
   if (!geom) return [];
   const options: Record<string, readonly AppOption[]> = {
     wall: refOptions('2', 0, '3'),
-    floor: refOptions('2', 0, '5'),
+    floor: refOptions('2', 0, '5').map(modernizeTileOption),
     ceiling: refOptions('2', 0, '4'),
     frame: refOptions('2', 1, '7_3'),
     light: refOptions('8', 1, '8_7'),
@@ -187,9 +211,13 @@ export function normalizeVamSelection(raw: Partial<VamSelection> | null | undefi
   const glazing = glazings.find((g) => g.id === raw?.glazing) ?? glazings[0]!;
   // Validated against the union of the app's real screen hotspots and the plan
   // renderer's hotspots, so a config saved under either still restores cleanly.
-  const hotspots = [...(VAM_APP_SCREENS[glazing.screen] ?? []).flatMap((v) => v.hotspots), ...vamPlanHotspots(shape.id)];
+  const hotspots = [
+    ...(VAM_APP_SCREENS[glazing.screen] ?? []).flatMap((v) => v.hotspots).map(modernizeFloorHotspot),
+    ...vamPlanHotspots(shape.id),
+  ];
   const picks: Record<string, VamPick> = {};
-  for (const [key, pick] of Object.entries(raw?.picks ?? {})) {
+  for (const [key, rawPick] of Object.entries(raw?.picks ?? {})) {
+    const pick = rawPick?.o === 'plitka' && rawPick.k === 0 ? { ...rawPick, k: 1 } : rawPick;
     if (key === CABINET_PICK_KEY) {
       const cabinet = hotspots.find((h) => h.kind === 'cabinet');
       if (cabinet) {
@@ -259,10 +287,9 @@ export function vamViewLayerUrls(screen: VamScreen, viewIndex: 0 | 1, picks: Rea
         if (!pick || !option || !option.colors.some((c) => c.k === pick.k)) continue;
         for (const l of option.layers) {
           if (l.v === viewIndex) {
-            const prefix = h.kind === 'cabinet'
-              ? l.p.replace(/(shkaf(?:_ldsp)?\d+)_[12]_$/, '$1_')
-              : l.p;
-            layers.push({ url: `/vam/x/${prefix}${pick.k}.webp`, z: l.z });
+            const isTile = h.kind === 'floor' && option.id === 'plitka';
+            const prefix = h.kind === 'cabinet' ? l.p.replace(/(shkaf(?:_ldsp)?\d+)_[12]_$/, '$1_') : l.p;
+            layers.push({ url: `/vam/${isTile ? 'tiles' : 'x'}/${prefix}${pick.k}.webp`, z: l.z });
           }
         }
       }

@@ -143,7 +143,9 @@ function SurfacePanel({
                 type="button"
                 className={`${panel.segBtn} ${o.id === option?.id ? panel.active : ''}`}
                 onClick={() => {
-                  const first = o.colors.find((c) => c.k === pick?.k) ?? o.colors[Math.min(1, o.colors.length - 1)];
+                  const first =
+                    o.colors.find((c) => c.k === pick?.k) ??
+                    o.colors[hotspot.kind === 'floor' && o.id === 'plitka' ? 0 : Math.min(1, o.colors.length - 1)];
                   if (first) dispatch({ type: 'pick', key, pick: { o: o.id, k: first.k } });
                 }}
                 aria-pressed={o.id === option?.id}
