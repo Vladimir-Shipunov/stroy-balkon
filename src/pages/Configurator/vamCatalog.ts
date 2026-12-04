@@ -247,7 +247,7 @@ export function vamViewLayerUrls(screen: VamScreen, viewIndex: 0 | 1, picks: Rea
       // Cabinets belong to the right-hand photo only. The app catalogue contains
       // a separate cabinet hotspot in each view, but one selection must not be
       // mirrored into the left view.
-      if (h.kind === 'cabinet' && sourceIndex !== 1) continue;
+      if (h.kind === 'cabinet' && (sourceIndex !== 1 || viewIndex !== 1)) continue;
       for (const s of h.slots) {
         const sharedCabinetPick = h.kind === 'cabinet' ? picks[CABINET_PICK_KEY] : undefined;
         const pick = sharedCabinetPick ?? picks[pickKey(h.id, s.id)];
@@ -258,7 +258,12 @@ export function vamViewLayerUrls(screen: VamScreen, viewIndex: 0 | 1, picks: Rea
         // server's permissive photo-mode validation let it through as *a* integer.
         if (!pick || !option || !option.colors.some((c) => c.k === pick.k)) continue;
         for (const l of option.layers) {
-          if (l.v === viewIndex) layers.push({ url: `/vam/x/${l.p}${pick.k}.webp`, z: l.z });
+          if (l.v === viewIndex) {
+            const prefix = h.kind === 'cabinet'
+              ? l.p.replace(/(shkaf(?:_ldsp)?\d+)_[12]_$/, '$1_')
+              : l.p;
+            layers.push({ url: `/vam/x/${prefix}${pick.k}.webp`, z: l.z });
+          }
         }
       }
     }
