@@ -8321,6 +8321,303 @@ export const VAM_APP_SCREENS: Readonly<Record<string, readonly [AppView, AppView
    ],
    "hotspots": [
     {
+     "id": "9",
+     "kind": "wall",
+     "x": 50,
+     "y": 51,
+     "slots": [
+      {
+       "id": "main",
+       "label": "Стены",
+       "options": [
+        {
+         "id": "laminat",
+         "label": "Ламинат",
+         "layers": [
+          {
+           "p": "stena1/cvet2_",
+           "z": 1,
+           "v": 0
+          }
+         ],
+         "colors": [
+          {
+           "k": 0,
+           "hex": "#5e4737",
+           "swatch": "/vam/swatch/laminat/0.webp"
+          },
+          {
+           "k": 1,
+           "hex": "#898483",
+           "swatch": "/vam/swatch/laminat/1.webp"
+          },
+          {
+           "k": 2,
+           "hex": "#787374",
+           "swatch": "/vam/swatch/laminat/2.webp"
+          },
+          {
+           "k": 3,
+           "hex": "#483a35",
+           "swatch": "/vam/swatch/laminat/3.webp"
+          },
+          {
+           "k": 4,
+           "hex": "#6e503e",
+           "swatch": "/vam/swatch/laminat/4.webp"
+          },
+          {
+           "k": 5,
+           "hex": "#5a4538",
+           "swatch": "/vam/swatch/laminat/5.webp"
+          },
+          {
+           "k": 6,
+           "hex": "#a09592",
+           "swatch": "/vam/swatch/laminat/6.webp"
+          },
+          {
+           "k": 7,
+           "hex": "#464245",
+           "swatch": "/vam/swatch/laminat/7.webp"
+          },
+          {
+           "k": 8,
+           "hex": "#a4978f",
+           "swatch": "/vam/swatch/laminat/8.webp"
+          },
+          {
+           "k": 9,
+           "hex": "#81695c",
+           "swatch": "/vam/swatch/laminat/9.webp"
+          },
+          {
+           "k": 10,
+           "hex": "#887a66",
+           "swatch": "/vam/swatch/laminat/10.webp"
+          }
+         ]
+        },
+        {
+         "id": "vagonka",
+         "label": "Вагонка",
+         "layers": [
+          {
+           "p": "vagonka/4m/stena1/cvet2_",
+           "z": 1,
+           "v": 0
+          }
+         ],
+         "colors": [
+          {
+           "k": 0,
+           "hex": "#bcad94"
+          },
+          {
+           "k": 1,
+           "hex": "#b2b0b6"
+          },
+          {
+           "k": 2,
+           "hex": "#887271"
+          },
+          {
+           "k": 3,
+           "hex": "#8b87a0"
+          },
+          {
+           "k": 4,
+           "hex": "#016059"
+          },
+          {
+           "k": 5,
+           "hex": "#244041"
+          },
+          {
+           "k": 6,
+           "hex": "#768590"
+          },
+          {
+           "k": 7,
+           "hex": "#4e606c"
+          },
+          {
+           "k": 8,
+           "hex": "#65464d"
+          },
+          {
+           "k": 9,
+           "hex": "#a69292"
+          },
+          {
+           "k": 10,
+           "hex": "#be8e7f"
+          },
+          {
+           "k": 11,
+           "hex": "#143e6a"
+          },
+          {
+           "k": 12,
+           "hex": "#065d3c"
+          },
+          {
+           "k": 13,
+           "hex": "#537f86"
+          },
+          {
+           "k": 14,
+           "hex": "#ac9f9e"
+          },
+          {
+           "k": 15,
+           "hex": "#42474f"
+          },
+          {
+           "k": 16,
+           "hex": "#8e8c92"
+          },
+          {
+           "k": 17,
+           "hex": "#3a2b27"
+          },
+          {
+           "k": 18,
+           "hex": "#a9c2aa"
+          }
+         ]
+        },
+        {
+         "id": "parket",
+         "label": "Стеновой паркет",
+         "layers": [
+          {
+           "p": "sten_parket/4m/stena1/cvet2_",
+           "z": 1,
+           "v": 0
+          }
+         ],
+         "colors": [
+          {
+           "k": 0,
+           "hex": "#b3a497"
+          },
+          {
+           "k": 1,
+           "hex": "#b3b3b9"
+          },
+          {
+           "k": 2,
+           "hex": "#7f6d6d"
+          },
+          {
+           "k": 3,
+           "hex": "#817e91"
+          },
+          {
+           "k": 4,
+           "hex": "#136059"
+          },
+          {
+           "k": 5,
+           "hex": "#274243"
+          },
+          {
+           "k": 6,
+           "hex": "#717c85"
+          },
+          {
+           "k": 7,
+           "hex": "#4f5f69"
+          },
+          {
+           "k": 8,
+           "hex": "#674850"
+          },
+          {
+           "k": 9,
+           "hex": "#a59393"
+          },
+          {
+           "k": 10,
+           "hex": "#ba9081"
+          },
+          {
+           "k": 11,
+           "hex": "#16416d"
+          },
+          {
+           "k": 12,
+           "hex": "#0a603f"
+          },
+          {
+           "k": 13,
+           "hex": "#558288"
+          },
+          {
+           "k": 14,
+           "hex": "#a49998"
+          },
+          {
+           "k": 15,
+           "hex": "#444a52"
+          },
+          {
+           "k": 16,
+           "hex": "#8e8e93"
+          },
+          {
+           "k": 17,
+           "hex": "#3c2d29"
+          },
+          {
+           "k": 18,
+           "hex": "#a7bea9"
+          }
+         ]
+        },
+        {
+         "id": "mdf",
+         "label": "МДФ-панели",
+         "layers": [
+          {
+           "p": "mdf/stena1/cvet2_",
+           "z": 1,
+           "v": 0
+          }
+         ],
+         "colors": [
+          {
+           "k": 0,
+           "hex": "#5f524b"
+          },
+          {
+           "k": 1,
+           "hex": "#5d3e2b"
+          },
+          {
+           "k": 2,
+           "hex": "#303235"
+          },
+          {
+           "k": 3,
+           "hex": "#a6886a"
+          },
+          {
+           "k": 4,
+           "hex": "#a3a0a3"
+          },
+          {
+           "k": 5,
+           "hex": "#2c2826"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
      "id": "1_5",
      "kind": "cabinet",
      "x": 50,

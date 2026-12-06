@@ -63,3 +63,17 @@ test('saved tile selections using the old empty colour migrate to the new white 
 
   assert.deepEqual(selection.picks[key], { o: 'plitka', k: 1 });
 });
+
+test('ordinary loggia exposes the added first-view wall hotspot with MDF finish', () => {
+  const screen = vamScreen({ shape: 'loggia', glazing: 'parapet', picks: {} });
+  const wall = screen.views[0].hotspots.find((hotspot) => hotspot.id === '9');
+  assert.ok(wall);
+  assert.equal(wall.kind, 'wall');
+  const slot = wall.slots.find((candidate) => candidate.id === 'main');
+  assert.ok(slot);
+  assert.deepEqual(
+    slot.options.map((option) => option.id),
+    ['laminat', 'vagonka', 'parket', 'mdf'],
+  );
+  assert.ok(slot.options.find((option) => option.id === 'mdf')?.layers.some((layer) => layer.v === 0));
+});

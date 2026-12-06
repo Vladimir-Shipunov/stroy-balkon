@@ -1216,6 +1216,39 @@
    ],
    "hotspots": [
     {
+     "id": "9",
+     "popups": [
+      {
+       "cls": "MyPopupScreen1_1",
+       "file": "vert_laminat/MyPopupScreen1_1.dart",
+       "prefixes": [
+        "construktor/stena1/cvet2_"
+       ]
+      },
+      {
+       "cls": "Sten_parket_MyPopupScreen1_1",
+       "file": "strn_parket/sten_parket_MyPopupScreen1_1.dart",
+       "prefixes": [
+        "construktor/sten_parket/4m/stena1/cvet2_"
+       ]
+      },
+      {
+       "cls": "Vert_vagonka_MyPopupScreen1_1",
+       "file": "vert_vagonka/Vert_vagonka_MyPopupScreen1_1.dart",
+       "prefixes": [
+        "construktor/vagonka/4m/stena1/cvet2_"
+       ]
+      },
+      {
+       "cls": "mdf_panel_MyPopupScreen1",
+       "file": "mdf/mdf_panel_MyPopupScreen1.dart",
+       "prefixes": [
+        "construktor/mdf/stena1/cvet2_"
+       ]
+      }
+     ]
+    },
+    {
      "id": "1_5",
      "popups": [
       {
