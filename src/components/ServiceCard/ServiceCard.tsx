@@ -9,6 +9,7 @@ interface ServiceCardProps {
   readonly service: Service;
   /** Show the full feature list (Services page) vs a trimmed one (Home). */
   readonly detailed?: boolean;
+  readonly compact?: boolean;
 }
 
 const TONE_GLYPH: Record<Service['tone'], JSX.Element> = {
@@ -30,11 +31,17 @@ const TONE_GLYPH: Record<Service['tone'], JSX.Element> = {
  * Service offering card.
  * @returns The card element.
  */
-export function ServiceCard({ service, detailed = false }: ServiceCardProps): JSX.Element {
+export function ServiceCard({
+  service,
+  detailed = false,
+  compact = false,
+}: ServiceCardProps): JSX.Element {
   const features = detailed ? service.features : service.features.slice(0, 3);
 
   return (
-    <article className={`${styles.card} ${styles[`tone_${service.tone}`]}`}>
+    <article
+      className={`${styles.card} ${styles[`tone_${service.tone}`]} ${compact ? styles.compact : ''}`}
+    >
       <div className={styles.head}>
         <span className={styles.glyph} aria-hidden="true">
           <svg viewBox="0 0 64 52" width="40" height="34" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">

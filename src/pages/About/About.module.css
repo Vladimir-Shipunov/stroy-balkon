@@ -197,6 +197,64 @@
   .steps {
     grid-template-columns: 1fr;
   }
+
+  .section,
+  .story,
+  .ctaWrap {
+    padding-block: 24px;
+  }
+
+  .story {
+    gap: 20px;
+  }
+
+  .storyCopy p {
+    margin-bottom: 12px;
+  }
+
+  .artFrame {
+    aspect-ratio: 4 / 3;
+  }
+
+  .statsInner {
+    gap: 16px 8px;
+    padding-block: 22px;
+  }
+
+  .statLabel {
+    margin-top: 6px;
+    font-size: 0.8rem;
+  }
+
+  .h2 {
+    margin: 12px 0 16px;
+  }
+
+  .headCenter {
+    margin-bottom: 24px;
+  }
+
+  .principles,
+  .steps {
+    gap: 16px;
+  }
+
+  .principle {
+    padding: 16px;
+  }
+
+  .principleTitle,
+  .stepTitle {
+    margin-bottom: 6px;
+  }
+
+  .stepTitle {
+    margin-top: 10px;
+  }
+
+  .ctaText {
+    margin-bottom: 18px;
+  }
   .stat:nth-child(odd) {
     border-left: none;
   }

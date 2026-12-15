@@ -298,3 +298,65 @@ a.infoRow:hover {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .main {
+    gap: 16px;
+    padding-block: 24px;
+  }
+
+  .infoCol {
+    gap: 12px;
+  }
+
+  .infoRow {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .infoIcon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .socials {
+    padding: 16px;
+  }
+
+  .socialsLabel {
+    margin-bottom: 10px;
+  }
+
+  .formCard {
+    padding: 24px;
+  }
+
+  .formSub {
+    margin-bottom: 16px;
+  }
+
+  .form {
+    gap: 14px;
+  }
+
+  .field {
+    gap: 6px;
+  }
+
+  .input,
+  .textarea {
+    padding: 12px 14px;
+  }
+
+  .textarea {
+    min-height: 96px;
+  }
+
+  .mapWrap {
+    padding-bottom: 24px;
+  }
+
+  .mapCard {
+    height: 280px;
+  }
+}

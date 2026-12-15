@@ -22,6 +22,7 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 // AI assistant — created only if a key is configured (otherwise the endpoint
@@ -748,7 +749,7 @@ app.post('/api/admin/call-requests/:id/status', adminGuard, (req, res) => {
 const AI_VALID = {
     layout: ['sapozhok', 'lodochka', 'utyuzhok', 'loggia', 'long-loggia', 'khrushchevka'],
     wallFamily: ['laminat', 'vagonka', 'parket', 'mdf'],
-    floorFamily: ['laminat', 'plitka'],
+    floorFamily: ['laminat'],
     glazing: ['classic', 'panoramic'],
     plintus: ['none', 'white', 'grey', 'brown'],
     lamp: ['none', 'pendant', 'flat', 'cylinder', 'loft', 'track-black', 'track-white']
@@ -769,7 +770,7 @@ function buildAiSystemPrompt(page, config) {
 Ты можешь менять сцену в конфигураторе. Используй ТОЛЬКО эти id значений:
 - layout (форма балкона): sapozhok=Сапожок, lodochka=Лодочка, utyuzhok=Утюжок, loggia=Обычная лоджия, long-loggia=Удлинённая лоджия, khrushchevka=Хрущёвка
 - wallFamily (отделка стен): laminat=Ламинат, vagonka=Вагонка, parket=Стеновой паркет, mdf=МДФ-панели (МДФ — только для сапожка)
-- floorFamily (пол): laminat=Ламинат, plitka=Плитка
+- floorFamily (пол): laminat=Ламинат
 - glazing (остекление): classic=Окна от парапета, panoramic=Панорамное (в пол; у Утюжка только «от парапета»)
 - plintus: none=без плинтуса, white=белый, grey=серый, brown=тёмно-коричневый
 - lamp (потолочный светильник): none=без, pendant=подвесной, flat=плоский, cylinder=накладной цилиндр, loft=лофт-клетка, track-black=трековый чёрный, track-white=трековый белый
@@ -1008,7 +1009,7 @@ app.use((err, req, res, next) => {
     return res.status(status).send(payload.error);
 });
 
-const server = app.listen(PORT, () => {
+function onServerListening() {
     console.log('============================================');
     console.log('BALCONY PRO SERVER');
     console.log('============================================');
@@ -1027,7 +1028,11 @@ const server = app.listen(PORT, () => {
     console.log('  POST /api/request-call - Заказать звонок');
     console.log('  GET  /api/statistics - Статистика');
     console.log('============================================');
-});
+}
+
+const server = HOST
+    ? app.listen(PORT, HOST, onServerListening)
+    : app.listen(PORT, onServerListening);
 
 let isShuttingDown = false;
 

@@ -57,6 +57,19 @@ test('validateConfig: unknown material/option id on a wall hotspot is rejected',
     assert.ok(errors.some((e) => /is not a known wall finish/.test(e)));
 });
 
+test('validateConfig: tile is no longer accepted as a floor finish', () => {
+    const { valid, errors } = validateConfig({
+        shape: 'sapozhok',
+        glazing: 'parapet',
+        mode: 'plan',
+        picks: {
+            'P:floor|main': { o: 'plitka', k: 1 }
+        }
+    });
+    assert.equal(valid, false);
+    assert.ok(errors.some((e) => /plitka.*not a known floor finish/.test(e)));
+});
+
 test('validateConfig: negative dimension is rejected (план.txt §7 rule 10 — no negative sizes)', () => {
     const { valid, errors } = validateConfig({
         shape: 'sapozhok',

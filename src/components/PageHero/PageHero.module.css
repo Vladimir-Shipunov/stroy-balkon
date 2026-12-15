@@ -34,3 +34,21 @@
 .extra {
   margin-top: 20px;
 }
+
+@media (max-width: 640px) {
+  .inner {
+    padding-block: 24px;
+  }
+
+  .title {
+    margin-top: 10px;
+  }
+
+  .subtitle {
+    margin-top: 12px;
+  }
+
+  .extra {
+    margin-top: 16px;
+  }
+}

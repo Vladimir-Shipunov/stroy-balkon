@@ -15,6 +15,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+.menuOpen {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+}
+
 .inner {
   height: var(--header-h);
   display: flex;
@@ -25,6 +31,10 @@
 
 .brand {
   flex: none;
+}
+
+.mobileBrandText {
+  display: none;
 }
 
 .nav {
@@ -121,6 +131,28 @@
   font-size: 0.9rem;
 }
 
+.mobileCall {
+  display: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--gold-line);
+  border-radius: 50%;
+  background: var(--gold-light);
+  color: var(--gold-deep);
+  box-shadow: var(--shadow-xs);
+  transition: background var(--dur-fast), border-color var(--dur-fast),
+    color var(--dur-fast), transform var(--dur-fast);
+}
+
+.mobileCall:hover {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
 .burger {
   display: none;
   width: 44px;
@@ -129,10 +161,6 @@
   justify-content: center;
   border-radius: var(--radius-sm);
   color: var(--text);
-}
-
-.menuSymbol {
-  display: none;
 }
 
 .menuIcon {
@@ -153,7 +181,7 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  z-index: 101;
+  z-index: 162;
   overflow-y: auto;
   /* Mounted only when open (see Header.tsx), so it slides in on mount and adds
      no page width when closed. */
@@ -173,7 +201,7 @@
   position: fixed;
   inset: var(--header-h) 0 0 0;
   background: rgba(26, 22, 14, 0.4);
-  z-index: 100;
+  z-index: 161;
   animation: fade var(--dur-base);
 }
 
@@ -183,7 +211,27 @@
   gap: 4px;
 }
 
+.drawerHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+.drawerHeading span {
+  font-size: 0.62rem;
+  color: var(--gold-deep);
+}
+
 .drawerLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 14px 12px;
   border-radius: var(--radius-sm);
   font-size: 1.1rem;
@@ -192,13 +240,19 @@
   border-bottom: 1px solid var(--border);
 }
 
+.drawerLink svg {
+  opacity: 0.45;
+}
+
 .drawerLinkActive {
   color: var(--gold-deep);
+  background: var(--gold-light);
 }
 
 .drawerConfig {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
   padding: 14px 12px;
@@ -212,7 +266,13 @@
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+
+.drawerFootLabel {
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .drawerPhone {
@@ -224,7 +284,7 @@
   color: var(--text);
 }
 
-.drawerFoot .btn {
+.drawerCall {
   width: 100%;
 }
 
@@ -253,49 +313,116 @@
 }
 
 @media (max-width: 1180px) {
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mobileBrandText {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    line-height: 1;
+  }
+  .mobileBrandText span:first-child {
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+  .mobileBrandText span:last-child {
+    color: var(--text-soft);
+    font-size: 0.68rem;
+    font-weight: 500;
+  }
   .nav,
   .phone,
-  .callBtn,
   .configBtn {
     display: none;
   }
+  .actions .callBtn {
+    display: none;
+  }
+  .mobileCall {
+    display: inline-flex;
+    background: #fff;
+    border-color: var(--border);
+    color: var(--text);
+    box-shadow: none;
+  }
   .burger {
     display: inline-flex;
+    border: 1px solid var(--text);
+    border-radius: 14px;
+    background: var(--text);
+    color: #fff;
+    transition: background var(--dur-fast), border-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+  .burger:hover {
+    background: var(--gold-deep);
+    border-color: var(--gold-deep);
+    color: #fff;
+  }
+  .burger:focus-visible {
+    outline: 2px solid var(--gold-deep);
+    outline-offset: 3px;
   }
 }
 
 @media (max-width: 560px) {
-  /* `.actions .callBtn` outranks the global `.btn` display rule. */
-  .actions .callBtn {
-    display: none;
+  .drawer {
+    top: 68px;
+    width: min(350px, calc(100vw - 24px));
+    height: calc(100dvh - 68px);
+    padding: 26px 20px max(24px, env(safe-area-inset-bottom));
+    border-radius: 22px 0 0 0;
+  }
+  .scrim {
+    inset: 68px 0 0;
   }
   .inner {
-    position: relative;
+    height: 68px;
     gap: 8px;
+  }
+  .header .inner {
     padding-inline: 16px;
+  }
+  .actions {
+    gap: 8px;
+    min-width: 0;
+  }
+  .header {
+    background: rgba(255, 254, 251, 0.96);
+    border-bottom-color: var(--border);
+    box-shadow: var(--shadow-xs);
   }
   .brand {
     min-width: 0;
   }
-  .actions {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    min-width: 40px;
-    transform: translateY(-50%);
+  .mobileCall {
+    width: 44px;
+    height: 44px;
+    flex: none;
   }
-  .burger {
-    position: static;
-    width: 40px;
-    height: 40px;
-    font-size: 28px;
-    line-height: 1;
+}
+
+@media (max-width: 360px) {
+  .header .inner {
+    padding-inline: 12px;
   }
-  .menuSymbol {
-    display: inline-grid;
-    place-items: center;
+  .brand {
+    gap: 4px;
   }
-  .menuIcon {
-    display: none;
+  .brand img {
+    width: 48px;
+    height: 48px;
+  }
+  .mobileBrandText span:first-child {
+    font-size: 0.66rem;
+  }
+  .mobileBrandText span:last-child {
+    font-size: 0.62rem;
   }
 }

@@ -103,3 +103,68 @@
   margin-top: 2px;
   color: var(--tone);
 }
+
+@media (max-width: 640px) {
+  .card {
+    padding: 18px;
+  }
+
+  .head {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .glyph {
+    width: 48px;
+    height: 48px;
+  }
+
+  .title {
+    font-size: 1.15rem;
+  }
+
+  .tagline {
+    margin-bottom: 12px;
+  }
+
+  .features {
+    gap: 8px;
+  }
+
+  .compact {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 6px;
+    padding: 14px;
+  }
+
+  .compact .head {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+
+  .compact .glyph {
+    width: 38px;
+    height: 38px;
+  }
+
+  .compact .title {
+    grid-column: 2;
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+
+  .compact .tagline {
+    grid-column: 2;
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.35;
+  }
+
+  .compact .features {
+    display: none;
+  }
+}

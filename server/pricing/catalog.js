@@ -67,8 +67,9 @@ const EXTRAS_PRICE_RUB = {
  * Small indicative price delta, RUB, applied per chosen material/colour pick
  * (`VamSelection.picks[key] = { o, k }`), keyed by the option id `o`. These
  * ids come from the generated app catalogue (`vamApp.generated.ts`) — the
- * textured floor/wall finishes (`laminat`/`vagonka`/`parket`/`mdf`/`plitka`,
- * see `vamCatalog.ts`'s `TEXTURED` set) plus the other option families
+ * textured floor/wall finishes (`laminat`/`vagonka`/`parket`/`mdf`,
+ * see `vamCatalog.ts`'s `TEXTURED` set), the legacy `plitka` option retained
+ * for historical order data, plus the other option families
  * (`potolok*` ceiling finishes, `frame` colour, `lamp`, `plintus`, `sill`,
  * `chair`/`dryer`/`flowers` plan furniture, `0j`/`1j`/... cabinet variants).
  * None of these deltas are real — flat small placeholder modifiers, as the

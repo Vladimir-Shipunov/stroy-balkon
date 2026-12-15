@@ -9,8 +9,9 @@ import styles from './PageLoader.module.css';
  */
 export function PageLoader(): JSX.Element {
   return (
-    <div className={styles.wrap} role="status" aria-label="Загрузка">
-      <span className={styles.spinner} />
+    <div className={styles.wrap} role="status" aria-live="polite">
+      <span className={styles.spinner} aria-hidden="true" />
+      <span className={styles.label}>Загружаем страницу</span>
     </div>
   );
 }

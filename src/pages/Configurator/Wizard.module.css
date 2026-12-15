@@ -441,6 +441,59 @@
   }
 }
 
+@media (max-width: 520px) {
+  .setup {
+    padding: 14px 14px 32px;
+  }
+  .title {
+    margin: 20px 0 10px;
+    font-size: 1.08rem;
+  }
+  .typeRow {
+    grid-auto-flow: row;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    overflow: visible;
+    padding: 4px 0 8px;
+    scroll-snap-type: none;
+  }
+  .typeCard,
+  .glazeCard {
+    min-width: 0;
+  }
+  .glazeRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .glazeCard {
+    width: auto;
+  }
+  .photo {
+    border-radius: 18px;
+  }
+  .tick {
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+  }
+  .planBadge {
+    left: 8px;
+    bottom: 8px;
+    width: 66px;
+    height: 44px;
+  }
+  .cardName {
+    font-size: 0.92rem;
+    line-height: 1.25;
+  }
+  .cardHint {
+    font-size: 0.72rem;
+  }
+}
+
 .planCard {
   margin-top: 18px;
   padding-top: 14px;

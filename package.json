@@ -12,7 +12,6 @@
     "test:geometry": "node --experimental-strip-types --import ./scripts/register-ts-esm-loader.mjs --test \"src/pages/Configurator/__tests__/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "typecheck:geometry-tests": "tsc --noEmit -p tsconfig.test.json",
-    "generate:vam-tiles": "node scripts/generateVamTileLayers.mjs",
     "dev:app": "vite",
     "build:app": "vite build",
     "preview:app": "vite preview",
@@ -30,7 +29,7 @@
     "@anthropic-ai/sdk": "^0.104.1",
     "@phosphor-icons/web": "^2.1.2",
     "axios": "^1.6.2",
-    "better-sqlite3": "^9.2.2",
+    "better-sqlite3": "12.4.1",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
@@ -62,6 +61,6 @@
     "vite": "^8.0.16"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^20.19.0 || >=22.12.0"
   }
 }

@@ -156,8 +156,34 @@ a.contactItem:hover {
 @media (max-width: 560px) {
   .top {
     grid-template-columns: 1fr;
+    gap: 28px;
+    padding-block: 28px;
   }
+
+  .brandText {
+    margin-top: 12px;
+  }
+
+  .socials {
+    margin-top: 14px;
+  }
+
+  .colTitle {
+    margin-bottom: 12px;
+  }
+
+  .linksCol ul,
+  .contactCol {
+    gap: 8px;
+  }
+
+  .ctaText {
+    margin-bottom: 14px;
+  }
+
   .bottom {
+    gap: 12px;
+    padding-block: 20px;
     flex-direction: column;
     align-items: flex-start;
   }

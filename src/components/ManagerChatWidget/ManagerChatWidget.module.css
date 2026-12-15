@@ -287,3 +287,14 @@
   font-size: 0.72rem;
   opacity: 0.72;
 }
+
+@media (max-width: 520px) {
+  .root {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .fab {
+    width: 50px;
+    height: 50px;
+  }
+}

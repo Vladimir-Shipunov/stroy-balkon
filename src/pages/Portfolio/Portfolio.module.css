@@ -155,7 +155,37 @@
 }
 
 @media (max-width: 640px) {
+  .wrap {
+    padding-block: 24px;
+  }
+
+  .filters {
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
   .grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .body {
+    padding: 16px;
+  }
+
+  .cardTitle {
+    margin-bottom: 6px;
+  }
+
+  .summary {
+    margin-bottom: 16px;
+  }
+
+  .cta {
+    margin-top: 28px;
+  }
+
+  .ctaText {
+    margin-bottom: 18px;
   }
 }

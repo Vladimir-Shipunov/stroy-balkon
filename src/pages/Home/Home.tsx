@@ -4,7 +4,7 @@
  */
 import { Link } from 'react-router-dom';
 import { useCallModal } from '../../components/CallModal/CallModalProvider';
-import { ArrowRight, ArrowUpRight, Check, ShieldIcon, Star } from '../../components/icons';
+import { ArrowRight, ArrowUpRight, Check, Star } from '../../components/icons';
 import { Reveal } from '../../components/Reveal';
 import { ServiceCard } from '../../components/ServiceCard/ServiceCard';
 import { REASONS, REVIEWS, SERVICES, STATS, STEPS } from '../../data/site';
@@ -53,9 +53,6 @@ export function Home(): JSX.Element {
                   <strong>4.9</strong> · отзывы на Авито и Яндекс
                 </span>
               </div>
-              <div className={styles.heroGuarantee}>
-                <ShieldIcon size={20} /> Гарантия 5 лет по договору
-              </div>
             </div>
           </div>
 
@@ -89,20 +86,20 @@ export function Home(): JSX.Element {
       </section>
 
       {/* ===== Services ===== */}
-      <section className={`container container--wide ${styles.section}`}>
-        <Reveal className={styles.sectionHead}>
+      <section className={`container container--wide ${styles.section} ${styles.servicesSection}`}>
+        <div className={styles.sectionHead}>
           <div>
             <span className="eyebrow">Услуги</span>
-            <h2 className={styles.sectionTitle}>Полный цикл работ с&nbsp;балконом</h2>
+            <h2 className={styles.sectionTitle}>Балкон под ключ — от остекления до мебели</h2>
           </div>
           <Link to="/services" className={styles.sectionLink}>
             Все услуги <ArrowUpRight size={18} />
           </Link>
-        </Reveal>
+        </div>
         <div className={styles.servicesGrid}>
           {SERVICES.map((service, i) => (
             <Reveal key={service.id} className={styles.serviceReveal} delay={(i % 3) * 90}>
-              <ServiceCard service={service} />
+              <ServiceCard service={service} compact />
             </Reveal>
           ))}
         </div>

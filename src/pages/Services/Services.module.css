@@ -91,5 +91,36 @@
 @media (max-width: 640px) {
   .grid {
     grid-template-columns: 1fr;
+    gap: 14px;
+    padding-block: 24px;
+  }
+
+  .includedInner {
+    gap: 20px;
+    padding-block: 24px;
+  }
+
+  .includedTitle {
+    margin: 12px 0 14px;
+  }
+
+  .includedText {
+    margin-bottom: 16px;
+  }
+
+  .includedList ul {
+    gap: 10px;
+  }
+
+  .includedList li {
+    padding: 12px 14px;
+  }
+
+  .ctaWrap {
+    padding-block: 24px;
+  }
+
+  .ctaText {
+    margin-bottom: 22px;
   }
 }
