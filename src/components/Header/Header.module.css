@@ -347,19 +347,22 @@
   }
   .burger {
     display: inline-flex;
-    border: 0;
-    border-radius: 14px;
-    background: #f3e7c9;
+    border: 1px solid #d7c696;
+    border-radius: 12px;
+    background: #fffaf0;
     color: #604916;
-    transition: background var(--dur-fast), color var(--dur-fast);
+    box-shadow: 0 2px 8px rgba(96, 73, 22, 0.08);
+    transition: background var(--dur-fast), border-color var(--dur-fast),
+      color var(--dur-fast), box-shadow var(--dur-fast);
   }
   .burger:focus-visible {
     outline: 2px solid var(--gold-deep);
     outline-offset: 2px;
-    border-radius: 14px;
+    border-radius: 12px;
   }
   .menuOpen .burger {
     background: #ead9aa;
+    border-color: #b89b57;
   }
 }
 
@@ -371,6 +374,7 @@
   }
   .burger:hover {
     background: #ead9aa;
+    border-color: #b89b57;
   }
 }
 
