@@ -1,5 +1,5 @@
 /**
- * @file SetupStep — the first screen, as in the app ("Основные характеристики"):
+ * @file SetupStep — the first screen:
  * pick the balcony type and the glazing, then continue to the finishes.
  */
 import type { Dispatch } from 'react';
@@ -34,13 +34,6 @@ export function SetupStep({ state, dispatch, onNext }: SetupStepProps): JSX.Elem
 
   return (
     <div className={styles.setup}>
-      <div className={styles.head}>
-        <span className={styles.headChip}>Основные характеристики</span>
-        <button type="button" className={styles.nextBtn} onClick={onNext}>
-          Далее <ArrowRight size={18} />
-        </button>
-      </div>
-
       <h2 className={styles.title}>Выберите тип балкона</h2>
       <div className={styles.typeRow} role="radiogroup" aria-label="Тип балкона">
         {VAM_AVAILABLE_SHAPES.map((s) => {
@@ -71,6 +64,9 @@ export function SetupStep({ state, dispatch, onNext }: SetupStepProps): JSX.Elem
           );
         })}
       </div>
+      <button type="button" className={styles.nextBtn} onClick={onNext}>
+        Далее <ArrowRight size={18} />
+      </button>
 
       <h2 className={styles.title}>{isHanded ? 'Выберите сторону' : 'Выберите тип остекления'}</h2>
       <div className={styles.glazeRow} role="radiogroup" aria-label={isHanded ? 'Сторона' : 'Тип остекления'}>

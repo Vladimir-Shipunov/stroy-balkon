@@ -146,13 +146,6 @@
     color var(--dur-fast), transform var(--dur-fast);
 }
 
-.mobileCall:hover {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #fff;
-  transform: translateY(-1px);
-}
-
 .burger {
   display: none;
   width: 44px;
@@ -322,7 +315,7 @@
   .mobileBrandText {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
     line-height: 1;
   }
@@ -332,7 +325,7 @@
     font-weight: 800;
   }
   .mobileBrandText span:last-child {
-    color: var(--text-soft);
+    color: var(--text-muted);
     font-size: 0.68rem;
     font-weight: 500;
   }
@@ -348,26 +341,36 @@
     display: inline-flex;
     background: #fff;
     border-color: var(--border);
-    color: var(--text);
+    border-radius: 14px;
+    color: var(--gold-deep);
     box-shadow: none;
   }
   .burger {
     display: inline-flex;
-    border: 1px solid var(--text);
+    border: 0;
     border-radius: 14px;
-    background: var(--text);
-    color: #fff;
-    transition: background var(--dur-fast), border-color var(--dur-fast),
-      color var(--dur-fast);
-  }
-  .burger:hover {
-    background: var(--gold-deep);
-    border-color: var(--gold-deep);
-    color: #fff;
+    background: #f3e7c9;
+    color: #604916;
+    transition: background var(--dur-fast), color var(--dur-fast);
   }
   .burger:focus-visible {
     outline: 2px solid var(--gold-deep);
-    outline-offset: 3px;
+    outline-offset: 2px;
+    border-radius: 14px;
+  }
+  .menuOpen .burger {
+    background: #ead9aa;
+  }
+}
+
+@media (hover: hover) {
+  .mobileCall:hover {
+    background: var(--gold-light);
+    border-color: var(--gold-line);
+    color: var(--gold-deep);
+  }
+  .burger:hover {
+    background: #ead9aa;
   }
 }
 
@@ -394,7 +397,7 @@
     min-width: 0;
   }
   .header {
-    background: rgba(255, 254, 251, 0.96);
+    background: rgba(255, 253, 248, 0.97);
     border-bottom-color: var(--border);
     box-shadow: var(--shadow-xs);
   }
