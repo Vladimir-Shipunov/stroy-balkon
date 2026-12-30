@@ -3,6 +3,7 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
@@ -507,7 +508,7 @@ function setChatVisitorCookie(res, visitorId) {
 }
 
 function ensureChatVisitorId(req, res) {
-    const visitorId = readChatVisitorId(req) || `v_${require('crypto').randomBytes(24).toString('hex')}`;
+    const visitorId = readChatVisitorId(req) || `v_${crypto.randomBytes(24).toString('hex')}`;
     setChatVisitorCookie(res, visitorId);
     db.getClientNumber(visitorId);
     return visitorId;
@@ -582,7 +583,6 @@ app.get('/api/chat/session', chatPollingLimiter, (req, res) => {
 
 app.post('/api/chat/sessions/:id/messages', aiChatLimiter, chatUpload.array('files', 5), async (req, res) => {
     try {
-        const crypto = require('crypto');
         const sessionId = cleanString(req.params.id, { max: 80 });
         const content = cleanString(req.body?.content, { max: 2000 });
         const files = Array.isArray(req.files) ? req.files : [];
@@ -682,7 +682,6 @@ app.post('/api/admin/chat-sessions/:id/read', adminGuard, (req, res) => {
 });
 
 app.post('/api/admin/chat-sessions/:id/messages', adminGuard, chatUpload.array('files', 5), (req, res) => {
-    const crypto = require('crypto');
     const id = cleanString(req.params.id, { max: 80 });
     const content = cleanString(req.body?.content, { max: 2000 });
     const files = Array.isArray(req.files) ? req.files : [];

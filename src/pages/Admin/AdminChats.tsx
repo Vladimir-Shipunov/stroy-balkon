@@ -57,6 +57,13 @@ function chatAvatarLabel(session: ChatSession): string {
   return session.visitorName?.[0]?.toUpperCase() || String(session.chatNumber);
 }
 
+const CHAT_STATUS_LABELS: Record<ChatStatus, string> = {
+  new: 'Новый',
+  processing: 'В работе',
+  answered: 'Отвечен',
+  closed: 'Закрыт',
+};
+
 export function AdminChats(): JSX.Element {
   const auth = useAdminAuth();
   if (!auth.authenticated) return <AdminTokenGate title="Чаты" onAuthed={auth.login} checkingSession={auth.loading} />;
@@ -132,7 +139,7 @@ function ChatsPanel({ onLogout }: { onLogout: () => Promise<void> }): JSX.Elemen
   const activeFilterCount = Number(Boolean(status)) + Number(Boolean(dateFrom)) + Number(Boolean(dateTo));
 
   return (
-    <div className={styles.wrap}>
+    <div className={`${styles.wrap} ${styles.chatPage}`}>
       <AdminNav onLogout={onLogout} />
       <main className={styles.chatBody}>
         <div className={`${styles.chatLayout} ${selected ? styles.chatLayoutSelected : styles.chatLayoutNoSelection}`}>
@@ -363,7 +370,7 @@ function ChatDetail({
         <div className={styles.status}>
           {(['new', 'processing', 'answered', 'closed'] as const).map((status) => (
             <button type="button" key={status} aria-pressed={session.status === status} onClick={() => void setChatStatus(status)}>
-              {status}
+              {CHAT_STATUS_LABELS[status]}
             </button>
           ))}
         </div>

@@ -4,9 +4,86 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const SqliteDatabase = require('better-sqlite3');
 
 const BalconyDatabase = require('../config/database');
+
+test('chat API creates a session and exchanges messages', async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'balcony-chat-api-'));
+    const child = spawn(process.execPath, [
+        '-e',
+        "const app = require(process.argv[1]); const server = app.listen(0, '127.0.0.1', () => process.send(server.address().port));",
+        path.resolve(__dirname, '../server.js'),
+    ], {
+        cwd: dir,
+        env: {
+            ...process.env,
+            PORT: '0',
+            HOST: '127.0.0.1',
+            NODE_ENV: 'test',
+            DB_PATH: path.join(dir, 'test.db'),
+            ADMIN_API_TOKEN: 'test-admin-token',
+            ANTHROPIC_API_KEY: '',
+            TELEGRAM_ENABLED: 'false',
+            TELEGRAM_BOT_TOKEN: '',
+            TELEGRAM_CHAT_ID: '',
+            EMAIL_USER: '',
+            EMAIL_PASS: '',
+        },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    });
+    t.after(async () => {
+        if (child.exitCode === null && child.signalCode === null) {
+            await new Promise((resolve) => {
+                child.once('exit', resolve);
+                child.kill();
+            });
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const port = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Chat API did not start')), 10000);
+        child.once('message', (value) => {
+            clearTimeout(timer);
+            resolve(value);
+        });
+        child.once('error', (error) => {
+            clearTimeout(timer);
+            reject(error);
+        });
+        child.once('exit', (code) => {
+            clearTimeout(timer);
+            reject(new Error(`Chat API exited before startup: ${code}`));
+        });
+    });
+    const base = `http://127.0.0.1:${port}`;
+    const createdResponse = await fetch(`${base}/api/chat/sessions`, { method: 'POST' });
+    assert.equal(createdResponse.status, 201);
+    const created = await createdResponse.json();
+    const cookie = createdResponse.headers.get('set-cookie').split(';')[0];
+
+    const sent = await fetch(`${base}/api/chat/sessions/${created.sessionId}/messages`, {
+        method: 'POST',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'Вопрос' }),
+    });
+    assert.equal(sent.status, 201);
+    const reply = await fetch(`${base}/api/admin/chat-sessions/${created.sessionId}/messages`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer test-admin-token', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'Ответ' }),
+    });
+    assert.equal(reply.status, 200);
+    const messages = await fetch(`${base}/api/chat/sessions/${created.sessionId}/messages`, {
+        headers: { Cookie: cookie },
+    });
+    assert.equal(messages.status, 200);
+    assert.deepEqual((await messages.json()).messages.map(({ role, content }) => ({ role, content })), [
+        { role: 'user', content: 'Вопрос' },
+        { role: 'manager', content: 'Ответ' },
+    ]);
+});
 
 test('chat sessions count unread visitor messages and mark them read', (t) => {
     const dbPath = path.join(os.tmpdir(), `balcony-chat-${crypto.randomBytes(8).toString('hex')}.db`);
