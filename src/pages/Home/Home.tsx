@@ -39,7 +39,7 @@ export function Home(): JSX.Element {
                 Собрать свой балкон <ArrowRight size={20} />
               </Link>
               <button className="btn btn--ghost btn--lg" onClick={() => open()} type="button">
-                Заказать замер
+                Заказать звонок
               </button>
             </div>
             <div className={styles.heroTrust}>
@@ -226,7 +226,7 @@ export function Home(): JSX.Element {
           </div>
           <div className={styles.ctaActions}>
             <button className="btn btn--primary btn--lg" onClick={() => open()} type="button">
-              Заказать замер
+              Заказать обратный звонок
             </button>
             <Link to="/configurator" className={styles.ctaLink}>
               или соберите балкон сами <ArrowRight size={18} />

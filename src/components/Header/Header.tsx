@@ -103,7 +103,7 @@ export function Header(): JSX.Element {
               <ArrowUpRight size={16} />
             </Link>
             <button className={`btn btn--primary ${styles.callBtn}`} onClick={() => open()} type="button">
-              Заказать замер
+              Заказать звонок
             </button>
             <a
               href={COMPANY.phonePrimary.href}

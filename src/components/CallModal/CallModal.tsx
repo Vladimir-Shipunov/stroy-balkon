@@ -143,7 +143,7 @@ export function CallModal({ isOpen, options, onClose }: CallModalProps): JSX.Ele
         </button>
 
         {status === 'success' ? (
-          <div className={styles.success}>
+          <div className={styles.success} role="status" aria-live="polite">
             <div className={styles.successMark}>
               <Check size={30} />
             </div>
@@ -160,7 +160,7 @@ export function CallModal({ isOpen, options, onClose }: CallModalProps): JSX.Ele
         ) : (
           <>
             <span className={styles.badge}>
-              <PhoneIcon size={15} /> Заказать замер
+              <PhoneIcon size={15} /> Обратный звонок
             </span>
             <h2 className={styles.title} id={titleId}>
               {title}
@@ -206,7 +206,7 @@ export function CallModal({ isOpen, options, onClose }: CallModalProps): JSX.Ele
                 />
               </label>
 
-              {error ? <p className={styles.error}>{error}</p> : null}
+              {error ? <p className={styles.error} role="alert">{error}</p> : null}
 
               <button
                 className={`btn btn--primary ${styles.submit}`}
